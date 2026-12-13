@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#000"/>
+  <g transform="rotate(-10 190 260)">
+    <rect x="70" y="110" width="220" height="300" rx="24" fill="#121212" stroke="#ffe600" stroke-width="10"/>
+    <text x="180" y="255" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="140" fill="#ffffff">A</text>
+    <text x="180" y="370" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="110" fill="#ffffff">&#9824;&#xFE0E;</text>
+  </g>
+  <g transform="rotate(9 320 250)">
+    <rect x="215" y="100" width="220" height="300" rx="24" fill="#121212" stroke="#ffe600" stroke-width="10"/>
+    <text x="325" y="245" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="140" fill="#ff5c5c">A</text>
+    <text x="325" y="360" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="110" fill="#ff5c5c">&#9829;&#xFE0E;</text>
+  </g>
+  <circle cx="400" cy="420" r="62" fill="#2bd46b" stroke="#000" stroke-width="8"/>
+  <circle cx="400" cy="420" r="40" fill="none" stroke="#000" stroke-width="8" stroke-dasharray="14 10"/>
+</svg>

@@ -1,0 +1,602 @@
+/* No-limit Texas Hold'em against computer players, built for low vision.
+   Rules are in engine.js, strategy and the hand review in ai.js, shared pieces
+   (speech, cards, panels, settings) in ../shared. Progress is kept in localStorage. */
+(function () {
+  "use strict";
+  const H = window.Holdem;
+  const AI = window.HoldemAI;
+  const Cards = window.Cards;
+  const ui = window.CardUI.create({ prefix: "poker.v1.", defaults: { opponents: 3, pace: "normal" } });
+  const { settings, load, save, speak, stopSpeech, cardEl, showZoom, openPanel, closePanels } = ui;
+
+  const ME = 0;
+  const OPPONENTS = [
+    { name: "Rose", style: "careful" }, { name: "Hank", style: "bluffer" }, { name: "Mae", style: "solid" },
+    { name: "Ozzie", style: "wild" }, { name: "Lou", style: "loose" },
+  ];
+  const PACE = { slow: 2300, normal: 1400, fast: 700 };
+  const stats = Object.assign({ hands: 0, won: 0, net: 0 }, load("stats", {}));
+  let game = load("game", null);   // { t: engine table, msg, decisions, startChips }
+  let aiTimer = null;
+  let speechUntil = 0;             // roughly when the current announcement finishes
+  let raiseTo = 0;
+
+  const $ = (id) => document.getElementById(id);
+  const t = () => game.t;
+  const name = Cards.cardName;
+  const short = Cards.shortName;
+  const list = Cards.list;
+  const plural = Cards.plural;
+  const fmt = (n) => n.toLocaleString("en-US");
+  const persist = () => save("game", game);
+  const who = (i) => (i === ME ? "You" : t().players[i].name);
+  const narrow = () => window.innerWidth < 600;
+  const infoShown = () => (settings.showInfo === null ? !narrow() : settings.showInfo);
+
+  function say(text) {
+    if (!settings.autoSpeak || settings.silent || !text) return;
+    speak(text);
+    const rate = Number(settings.rate) || 0.85;
+    const pieces = text.split(/[|.!?]/).filter((x) => x.trim()).length;
+    speechUntil = Date.now() + (text.length * 62 + pieces * 330) / rate;
+  }
+  // Things you asked for: spoken normally, shown in the message box when silent.
+  function tell(text) {
+    if (settings.silent) setMessage(text.replace(/\s*\|\s*/g, " "));
+    else speak(text);
+  }
+
+  // ---------- The flow of a hand ----------
+  function newTable() {
+    clearTimeout(aiTimer);
+    const n = Number(settings.opponents) || 3;
+    const table = H.newTable([{ name: "You", style: null }].concat(OPPONENTS.slice(0, n)));
+    game = { t: table, msg: "", decisions: [], startChips: table.stack };
+    closePanels();
+    nextHand();
+  }
+
+  function nextHand() {
+    clearTimeout(aiTimer);
+    closePanels();
+    H.startHand(t());
+    const me = t().players[ME];
+    game.decisions = [];
+    game.startChips = me.chips + me.total;          // before the blinds
+    afterMove();
+  }
+
+  function heroAct(action) {
+    if (t().toAct !== ME || t().street === "done") return;
+    const snap = AI.snapshot(t(), ME);
+    H.act(t(), ME, action);
+    const rec = t().history[t().history.length - 1];
+    game.decisions.push({ snap, action: { type: rec.type, to: rec.to, amount: rec.amount, allIn: rec.allIn } });
+    afterMove();
+  }
+
+  function aiAct() {
+    const i = t().toAct;
+    if (i === ME || i < 0 || t().street === "done") return;
+    H.act(t(), i, AI.decide(t(), i));
+    afterMove();
+  }
+
+  function scheduleAI() {
+    clearTimeout(aiTimer);
+    const wait = Math.max(PACE[settings.pace] || 1400, speechUntil - Date.now() + 250);
+    aiTimer = setTimeout(aiAct, aiDelay === null ? wait : aiDelay);
+  }
+  let aiDelay = null;             // tests can make the others play instantly
+
+  // After anyone moves: say what happened, then carry on.
+  function afterMove() {
+    const told = narrate(t().events.splice(0));
+    let prompt = "", promptSay = "";
+    const tb = t();
+    if (tb.street !== "done" && tb.toAct === ME) {
+      const o = H.options(tb, ME);
+      prompt = o.canCheck ? " Your turn: you can check." : ` Your turn: ${fmt(o.toCall)} to call.`;
+      promptSay = o.canCheck ? " | Your turn. You can check." : ` | Your turn. ${o.toCall} to call.`;
+    }
+    setMessage((told.show + prompt).trim());
+    if (tb.street === "done") handOver();
+    persist();
+    render();
+    say(told.say + promptSay);
+    if (tb.street !== "done" && tb.toAct !== ME) scheduleAI();
+  }
+
+  function handOver() {
+    const tb = t();
+    const me = tb.players[ME];
+    const net = me.chips - game.startChips;
+    if (!game.counted || game.counted !== tb.handNo) {
+      game.counted = tb.handNo;
+      stats.hands++;
+      if ((tb.result.winnings[ME] || 0) > 0) stats.won++;
+      stats.net += net;
+      save("stats", stats);
+    }
+    game.lastNet = net;
+  }
+
+  // ---------- Words for what happened ----------
+  function actionWords(i, type, amount, to, allIn) {
+    const you = i === ME;
+    const n = who(i);
+    let w;
+    if (type === "fold") w = you ? "You fold" : `${n} folds`;
+    else if (type === "check") w = you ? "You check" : `${n} checks`;
+    else if (type === "call") w = you ? `You call ${fmt(amount)}` : `${n} calls ${fmt(amount)}`;
+    else if (type === "bet") w = you ? `You bet ${fmt(to)}` : `${n} bets ${fmt(to)}`;
+    else w = you ? `You raise to ${fmt(to)}` : `${n} raises to ${fmt(to)}`;
+    return w + (allIn && type !== "fold" && type !== "check" ? ", all in" : "") + ".";
+  }
+
+  function narrate(events) {
+    const tb = t();
+    const show = [], sayIt = [];
+    const both = (s, sp) => { show.push(s); sayIt.push(sp || s); };
+    const blinds = [];
+    for (const e of events) {
+      if (e.type === "rebuy") {
+        both(e.player === ME ? `You ran out of chips, so here's a fresh ${fmt(e.chips)}.` : `${who(e.player)} buys back in for ${fmt(e.chips)}.`);
+      } else if (e.type === "hand") {
+        both(`Hand ${e.handNo}. ${e.button === ME ? "You have" : who(e.button) + " has"} the dealer button.`);
+      } else if (e.type === "blind") {
+        blinds.push(`${who(e.player)} ${e.amount}`);
+        if (blinds.length === 2) {
+          const yours = tb.sbSeat === ME ? " You post the small blind." : tb.bbSeat === ME ? " You post the big blind." : "";
+          show.push(`Blinds: ${blinds.join(", ")}.`);
+          if (yours) sayIt.push(yours.trim());
+        }
+      } else if (e.type === "action") {
+        both(actionWords(e.player, e.action, e.amount, e.to, e.allIn));
+      } else if (e.type === "street") {
+        const fresh = e.street === "flop" ? e.board.slice(0, 3) : e.board.slice(-1);
+        const label = { flop: "The flop", turn: "The turn", river: "The river" }[e.street];
+        both(`${label}: ${fresh.map(short).join(" ")}.`, `${label}: | ${list(fresh.map(name))}.`);
+      } else if (e.type === "showdown") {
+        const order = tb.result.shown;
+        for (const i of order) {
+          const p = tb.players[i];
+          const desc = H.describe(e.evals[i]);
+          both(`${who(i)}: ${p.hole.map(short).join(" ")} (${desc.toLowerCase()}).`,
+            `${who(i)} ${i === ME ? "have" : "has"} the ${list(p.hole.map(name))}: | ${desc.toLowerCase()}.`);
+        }
+        e.pots.forEach((pt, k) => {
+          const label = e.pots.length === 1 ? "the pot" : k === 0 ? "the main pot" : "a side pot";
+          const ws = pt.winners;
+          const desc = H.describe(e.evals[ws[0]]).toLowerCase();
+          if (ws.length > 1) both(`${list(ws.map(who))} split ${label}, ${fmt(pt.amount)}.`, `${list(ws.map(who))} split ${label} of ${fmt(pt.amount)} with ${desc}.`);
+          else if (pt.eligible.length === 1) both(`${who(ws[0])} ${ws[0] === ME ? "get" : "gets"} ${fmt(pt.amount)} back that nobody called.`);
+          else both(`${who(ws[0])} ${ws[0] === ME ? "win" : "wins"} ${label}, ${fmt(pt.amount)}.`, `${who(ws[0])} ${ws[0] === ME ? "win" : "wins"} ${label} of ${fmt(pt.amount)} with ${desc}.`);
+        });
+      } else if (e.type === "win") {
+        const w = e.players[0];
+        both(`Everyone else folded. ${w === ME ? "You win" : who(w) + " wins"} ${fmt(e.amount)}.`);
+      }
+    }
+    return { show: show.join(" "), say: sayIt.join(" | ") };
+  }
+
+  // ---------- Your hand in words ----------
+  function holeWords(hole) {
+    const [a, b] = hole.map(H.pr).sort((x, y) => y - x);
+    if (a === b) return `A pair of ${H.RANK_PLURAL[a]}`;
+    const suited = Cards.suit(hole[0]) === Cards.suit(hole[1]);
+    return `${H.RANK_WORD[a][0].toUpperCase() + H.RANK_WORD[a].slice(1)}-${H.RANK_WORD[b]}, ${suited ? "suited" : "different suits"}`;
+  }
+  function bestHandWords() {
+    const tb = t();
+    const me = tb.players[ME];
+    if (!me.hole || !me.hole.length) return "";
+    if (tb.board.length < 3) return holeWords(me.hole);
+    return H.describe(H.evaluate(me.hole.concat(tb.board)));
+  }
+
+  // ---------- Rendering ----------
+  function setMessage(text) {
+    game.msg = text;
+    $("message").textContent = text;
+  }
+  function sayMessage() { speak(Cards.speakable(game.msg)); }
+
+  function render() {
+    renderTop();
+    renderSeats();
+    renderMiddle();
+    renderMe();
+    renderActions();
+    $("message").textContent = game.msg;
+  }
+
+  function renderTop() {
+    const me = t().players[ME];
+    $("chips-text").textContent = narrow() ? `You\n${fmt(me.chips)}` : `Your chips: ${fmt(me.chips)}`;
+    const shown = infoShown();
+    document.documentElement.dataset.info = shown ? "shown" : "hidden";
+    $("btn-info").textContent = shown ? "💬 Hide" : "💬 What's happening?";
+  }
+
+  function lastWords(p) {
+    if (!p.last) return "";
+    const { type, to, amount } = p.last;
+    if (type === "fold") return "Folded";
+    if (type === "check") return "Checked";
+    if (type === "call") return `Called ${fmt(amount)}`;
+    if (type === "bet") return `Bet ${fmt(to)}`;
+    return `Raised to ${fmt(to)}`;
+  }
+
+  function cardWithZoom(c, cls) {
+    const el = cardEl(c, cls);
+    el.addEventListener("pointerdown", () => showZoom(c, el));
+    el.addEventListener("click", (e) => { e.stopPropagation(); if (settings.speakCards) speak(name(c)); });
+    return el;
+  }
+  function back() {
+    const b = document.createElement("span");
+    b.className = "card back";
+    return b;
+  }
+
+  function renderSeats() {
+    const tb = t();
+    const done = tb.street === "done";
+    const shownSet = new Set(done && tb.result ? tb.result.shown : []);
+    const els = tb.players.map((p, i) => {
+      if (i === ME) return null;
+      const seat = document.createElement("button");
+      seat.type = "button";
+      seat.className = "seat";
+      if (p.folded) seat.classList.add("folded");
+      if (!done && tb.toAct === i) seat.classList.add("turn");
+      if (done && tb.result && tb.result.winnings[i]) seat.classList.add("winner");
+      if (shownSet.has(i)) seat.classList.add("shown");
+      const cards = document.createElement("span");
+      cards.className = "seat-cards";
+      if (shownSet.has(i)) p.hole.forEach((c) => cards.appendChild(cardWithZoom(c)));
+      else if (!p.folded) { cards.append(back(), back()); }
+      const text = document.createElement("span");
+      text.className = "seat-text";
+      const nm = document.createElement("span"); nm.className = "seat-name"; nm.textContent = p.name;
+      const sty = document.createElement("span"); sty.className = "seat-style"; sty.textContent = AI.STYLES[p.style] ? AI.STYLES[p.style].label : "";
+      const ch = document.createElement("span"); ch.className = "seat-chips"; ch.textContent = `${fmt(p.chips)} chips`;
+      const act = document.createElement("span"); act.className = "seat-act";
+      act.textContent = done && tb.result && tb.result.winnings[i] ? `Won ${fmt(tb.result.winnings[i])}`
+        : p.allIn ? "All in" : (!done && tb.toAct === i) ? "Thinking…" : lastWords(p);
+      text.append(nm, sty, ch, act);
+      seat.append(cards, text);
+      if (tb.button === i) {
+        const d = document.createElement("span"); d.className = "dealer"; d.textContent = "D"; d.setAttribute("aria-label", "dealer");
+        seat.appendChild(d);
+      }
+      seat.addEventListener("click", () => tell(`${p.name}, ${sty.textContent}. | ${fmt(p.chips)} chips. | ` +
+        (p.folded ? "Folded this hand." : p.allIn ? "All in." : lastWords(p) ? lastWords(p) + "." : "Hasn't acted yet.") +
+        (tb.button === i ? " | Has the dealer button." : "")));
+      return seat;
+    }).filter(Boolean);
+    $("seats").replaceChildren(...els);
+  }
+
+  // The cards that make your hand (the pair, the two pair, the straight...), for a
+  // green outline. Nothing is outlined when all you have is a high card.
+  function myBestFive() {
+    const tb = t();
+    const me = tb.players[ME];
+    if (tb.board.length < 3 || !me.hole.length || me.folded) return new Set();
+    const best = H.bestFive(me.hole.concat(tb.board));
+    const cat = best.ev.cat;
+    if (cat === 0) return new Set();
+    if ([4, 5, 6, 8].includes(cat)) return new Set(best.five);
+    // pair, two pair, three or four of a kind: just the matching cards
+    const count = {};
+    for (const c of best.five) count[H.pr(c)] = (count[H.pr(c)] || 0) + 1;
+    return new Set(best.five.filter((c) => count[H.pr(c)] >= 2));
+  }
+
+  function renderMiddle() {
+    const tb = t();
+    const best = myBestFive();
+    const slots = [];
+    for (let k = 0; k < 5; k++) {
+      if (tb.board[k] !== undefined) slots.push(cardWithZoom(tb.board[k], best.has(tb.board[k]) ? "best" : ""));
+      else { const s = document.createElement("span"); s.className = "slot"; slots.push(s); }
+    }
+    $("board").replaceChildren(...slots);
+    $("pot").innerHTML = "";
+    const sm = document.createElement("small");
+    sm.textContent = "Pot";
+    $("pot").append(sm, document.createTextNode(fmt(H.pot(tb))));
+  }
+
+  function renderMe() {
+    const tb = t();
+    const me = tb.players[ME];
+    const best = myBestFive();
+    $("hole").replaceChildren(...me.hole.map((c) => cardWithZoom(c, best.has(c) ? "best" : "")));
+    const words = me.folded ? "You folded this hand." : (tb.board.length >= 3 ? "Your best hand: " : "You have: ") + bestHandWords();
+    $("best-hand").textContent = words + (settings.silent ? "" : "  🔊");
+    const bits = [`Chips ${fmt(me.chips)}`];
+    if (tb.street === "done" && tb.result && tb.result.winnings[ME]) bits.unshift(`You won ${fmt(tb.result.winnings[ME])}!`);
+    if (me.bet) bits.push(`bet ${fmt(me.bet)}`);
+    if (tb.button === ME) bits.push("dealer");
+    if (tb.sbSeat === ME && tb.street === "preflop") bits.push("small blind");
+    if (tb.bbSeat === ME && tb.street === "preflop") bits.push("big blind");
+    $("me-status").textContent = bits.join(" · ");
+    document.querySelector(".me").classList.toggle("turn", tb.street !== "done" && tb.toAct === ME);
+  }
+
+  function actButton(text, cls, onTap, aria) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "act" + (cls ? " " + cls : "");
+    b.textContent = text;
+    if (aria) b.setAttribute("aria-label", aria);
+    if (onTap) b.addEventListener("click", onTap);
+    return b;
+  }
+
+  function renderActions() {
+    const tb = t();
+    const a = [];
+    if (tb.street === "done") {
+      a.push(actButton("Next hand", "primary", nextHand));
+      if (game.decisions.length) {
+        a.push(actButton(game.lastNet < 0 ? "What did I do wrong?" : "Review my play", "", showReview));
+      }
+    } else if (tb.toAct === ME) {
+      const o = H.options(tb, ME);
+      const me = tb.players[ME];
+      if (!o.canCheck) a.push(actButton("Fold", "", () => heroAct({ type: "fold" })));
+      if (o.canCheck) a.push(actButton("Check", "primary", () => heroAct({ type: "check" })));
+      else {
+        const allIn = o.toCall >= me.chips;
+        a.push(actButton(allIn ? `Call ${fmt(o.toCall)} (all in)` : `Call ${fmt(o.toCall)}`, "primary", () => heroAct({ type: "call" })));
+      }
+      if (o.canRaise) a.push(actButton(tb.currentBet === 0 ? "Bet…" : "Raise…", "go", openRaise));
+    } else {
+      a.push(actButton(`${who(tb.toAct)} is thinking…`, "info", null));
+    }
+    $("actions").replaceChildren(...a);
+  }
+
+  // ---------- Choosing a bet or raise ----------
+  function raisePresets() {
+    const tb = t();
+    const o = H.options(tb, ME);
+    const potAfterCall = H.pot(tb) + o.toCall;
+    const opening = tb.currentBet === 0;
+    const out = [];
+    const add = (to, label) => {
+      to = Math.round(to / tb.sb) * tb.sb;
+      to = Math.max(o.minRaiseTo, Math.min(to, o.maxRaiseTo));
+      if (!out.some((x) => x.to === to)) out.push({ to, label });
+    };
+    add(o.minRaiseTo, "the smallest allowed");
+    if (tb.street === "preflop") add(tb.currentBet * 3, "three times the bet");
+    add(tb.currentBet + potAfterCall / 2, "half the pot");
+    add(tb.currentBet + potAfterCall, "the size of the pot");
+    add(o.maxRaiseTo, "all in");
+    out.sort((x, y) => x.to - y.to);
+    return { o, opening, presets: out };
+  }
+
+  function openRaise() {
+    const tb = t();
+    const { o, opening, presets } = raisePresets();
+    raiseTo = presets[Math.min(1, presets.length - 1)].to;
+    $("raise-context").textContent = `Pot ${fmt(H.pot(tb))}. ` + (o.toCall ? `${fmt(o.toCall)} to call. ` : "") +
+      `You have ${fmt(tb.players[ME].chips)} chips. ${opening ? "Bet" : "Raise to"} at least ${fmt(o.minRaiseTo)}.`;
+    $("raise-presets").replaceChildren(...presets.map((pr) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "big-btn";
+      b.dataset.to = String(pr.to);
+      b.append(document.createTextNode(`${opening ? "Bet" : "To"} ${fmt(pr.to)}`));
+      const sm = document.createElement("small");
+      sm.textContent = pr.label;
+      b.appendChild(sm);
+      b.addEventListener("click", () => { raiseTo = pr.to; updateRaise(); speak(`${raiseTo}, ${pr.label}.`); });
+      return b;
+    }));
+    updateRaise();
+    openPanel("panel-raise");
+    speak(`${opening ? "Bet" : "Raise to"} how much? | Choose an amount, then tap the button at the bottom.`);
+  }
+  function updateRaise() {
+    const { o, opening } = raisePresets();
+    raiseTo = Math.max(o.minRaiseTo, Math.min(raiseTo, o.maxRaiseTo));
+    $("raise-amount").textContent = fmt(raiseTo);
+    const allIn = raiseTo === o.maxRaiseTo;
+    $("btn-raise-go").textContent = `${opening ? "Bet" : "Raise to"} ${fmt(raiseTo)}${allIn ? " (all in)" : ""}`;
+    for (const b of document.querySelectorAll("#raise-presets .big-btn")) b.setAttribute("aria-pressed", String(Number(b.dataset.to) === raiseTo));
+  }
+  function nudge(dir) {
+    const tb = t();
+    const step = raiseTo >= 1000 ? tb.bb * 5 : tb.bb;
+    raiseTo += dir * step;
+    updateRaise();
+    speak(String(raiseTo));
+  }
+
+  // ---------- Hint ----------
+  function hint() {
+    const tb = t();
+    if (tb.street === "done") { tell("The hand is over. Tap Next hand, or review how you played."); return; }
+    if (tb.toAct !== ME) { tell(`It's ${who(tb.toAct)}'s turn. One moment.`); return; }
+    const me = tb.players[ME];
+    const o = H.options(tb, ME);
+    const rg = AI.ranges(tb, ME);
+    const eq = AI.equity(me.hole, tb.board, rg, 2500);
+    const needed = o.toCall ? o.toCall / (H.pot(tb) + o.toCall) : 0;
+    const rel = eq * (rg.length + 1);
+    const chances = `You have about ${Math.round(eq * 100)}% to win against ${plural(rg.length, "player")}.`;
+    let advice;
+    if (o.canRaise && rel >= 1.6) advice = `${tb.currentBet === 0 ? "Bet" : "Raise"}: your hand is strong. Make them pay to keep playing.`;
+    else if (o.canCheck) advice = "Check: no need to put more chips in with this hand.";
+    else if (eq >= needed) advice = `Call: calling ${o.toCall} needs ${Math.round(needed * 100)}%, and your chances are better than that.`;
+    else advice = `Fold: calling ${o.toCall} needs ${Math.round(needed * 100)}%, and your chances are lower than that.`;
+    tell(`${advice} | ${chances}`);
+  }
+
+  // ---------- What did I do wrong? ----------
+  function showReview() {
+    const tb = t();
+    const graded = AI.review(game.decisions, null, 3000);
+    const lost = game.lastNet < 0;
+    $("review-title").textContent = lost ? "What did I do wrong?" : "How did I play?";
+    const outcome = game.lastNet < 0 ? `You lost ${fmt(-game.lastNet)} chips this hand.` : game.lastNet > 0 ? `You won ${fmt(game.lastNet)} chips this hand.` : "You broke even this hand.";
+    const summary = `${outcome} ${AI.summary(graded, lost)}`;
+    $("review-summary").textContent = summary;
+    const items = graded.map((g, k) => {
+      const d = game.decisions[k];
+      const li = document.createElement("li");
+      li.className = "review-item " + g.verdict;
+      const head = document.createElement("div");
+      head.className = "review-head";
+      const badge = document.createElement("span");
+      badge.className = "badge-v " + g.verdict;
+      badge.textContent = g.verdict === "good" ? "✓ Good" : g.verdict === "ok" ? "~ OK" : "✗ Mistake";
+      const what = document.createElement("span");
+      what.textContent = `${g.streetName}: ${g.what}`;
+      head.append(badge, what);
+      const cards = document.createElement("div");
+      cards.className = "review-cards";
+      d.snap.hole.forEach((c) => cards.appendChild(cardWithZoom(c)));
+      if (d.snap.board.length) {
+        const sep = document.createElement("span"); sep.className = "sep"; cards.appendChild(sep);
+        d.snap.board.forEach((c) => cards.appendChild(cardWithZoom(c)));
+      }
+      const why = document.createElement("p");
+      why.className = "review-why";
+      why.textContent = g.why;
+      li.append(head, cards, why);
+      li.addEventListener("click", () => tell(`${g.streetName}. | ${g.what}. | ${g.why}`));
+      return li;
+    });
+    $("review-list").replaceChildren(...items);
+    game.reviewSpeech = [summary].concat(graded.map((g) => `${g.streetName}. | ${g.what}. | ${g.verdict === "mistake" ? "Mistake." : g.verdict === "good" ? "Good." : "OK."} | ${g.why}`)).join(" | ");
+    openPanel("panel-review");
+    speak(game.reviewSpeech);
+  }
+
+  // ---------- Hand rankings ----------
+  const S = { s: 0, h: 1, d: 2, c: 3 };
+  const card = (txt) => { const r = txt.slice(0, -1), s = txt.slice(-1); return S[s] * 13 + ({ A: 0, J: 10, Q: 11, K: 12 }[r] !== undefined ? { A: 0, J: 10, Q: 11, K: 12 }[r] : Number(r) - 1); };
+  const RANKS = [
+    ["Royal flush", "Ace, king, queen, jack and 10, all the same suit.", "As Ks Qs Js 10s"],
+    ["Straight flush", "Five in a row, all the same suit.", "9h 8h 7h 6h 5h"],
+    ["Four of a kind", "Four cards of the same number.", "9s 9h 9d 9c Ks"],
+    ["Full house", "Three of one number and two of another.", "Ks Kh Kd 7c 7s"],
+    ["Flush", "Any five of the same suit.", "Ad Jd 8d 6d 2d"],
+    ["Straight", "Five in a row, any suits. An ace can be high or low.", "10s 9h 8d 7c 6s"],
+    ["Three of a kind", "Three cards of the same number.", "Qs Qh Qd 7c 2s"],
+    ["Two pair", "Two different pairs.", "Ks Kh 7d 7c 2s"],
+    ["One pair", "Two cards of the same number.", "As Ah 9d 6c 3s"],
+    ["High card", "None of the above: your highest card counts.", "As Jh 8d 6c 3s"],
+  ];
+  function showRanks() {
+    $("ranks-list").replaceChildren(...RANKS.map(([nm, desc, ex], k) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "rank-row";
+      const text = document.createElement("span");
+      text.className = "rank-name";
+      text.textContent = `${k + 1}. ${nm}`;
+      const sm = document.createElement("small");
+      sm.textContent = desc;
+      text.appendChild(sm);
+      const cs = document.createElement("span");
+      cs.className = "rank-cards";
+      ex.split(" ").map(card).forEach((c) => cs.appendChild(cardWithZoom(c)));
+      row.append(text, cs);
+      row.addEventListener("click", () => tell(`${nm}. | ${desc}`));
+      return row;
+    }));
+    openPanel("panel-ranks");
+    say("Poker hands, from best to worst. Tap any one to hear it.");
+  }
+
+  // ---------- Help and settings ----------
+  const HELP = "No-limit Texas Hold'em. Each hand, everyone gets two cards of their own, face down. " +
+    "Five shared cards are dealt face up in the middle: three at once (the flop), then one (the turn), " +
+    "then one more (the river). Your hand is the best five cards from your two and the five shared ones. " +
+    "Before each deal two players post blinds, 10 and 20, so there's something to win. Then everyone in turn " +
+    "can fold, check if nobody has bet, call to match a bet, or bet or raise any amount up to all their chips. " +
+    "There's a round of betting before the flop and after each new card. If everyone else folds, the last " +
+    "player wins the pot; otherwise the best hand wins at the end. Players who go all in can only win what they " +
+    "matched, so extra chips form side pots. Tap Hint for a suggestion and your chances. After a hand, tap What " +
+    "did I do wrong, or Review my play, for a look at each of your decisions. Tap Hands for the list of poker " +
+    "hands. Hold any card to see it big.";
+
+  function applySettings() {
+    ui.applySettings();
+    $("menu-stats").textContent = stats.hands
+      ? `Hands played: ${fmt(stats.hands)}. You've won ${fmt(stats.won)}. Overall: ${stats.net >= 0 ? "up" : "down"} ${fmt(Math.abs(stats.net))} chips.`
+      : "";
+  }
+  function onSettingChange(key, value) {
+    render();
+    if (key === "silent" && value) setMessage("Playing silently. Hints will appear here.");
+    if (key === "opponents") { speak(`${value} computer players, from your next new table.`); return false; }
+    return undefined;
+  }
+
+  // ---------- Wiring ----------
+  function init() {
+    applySettings();
+    if (!game || !game.t || !game.t.players) newTable();
+    else {
+      render();
+      if (t().street !== "done" && t().toAct !== ME) scheduleAI();
+    }
+    $("btn-chips").addEventListener("click", () => {
+      const tb = t();
+      const others = tb.players.slice(1).map((p) => `${p.name} ${fmt(p.chips)}`);
+      tell(`You have ${fmt(tb.players[ME].chips)} chips. | ${list(others)}. | Blinds are 10 and 20.`);
+    });
+    $("btn-hint").addEventListener("click", hint);
+    $("btn-ranks").addEventListener("click", showRanks);
+    $("btn-menu").addEventListener("click", () => { applySettings(); openPanel("panel-menu"); });
+    $("btn-help").addEventListener("click", () => ui.showHelp(HELP));
+    $("btn-new").addEventListener("click", () => openPanel("panel-confirm"));
+    $("btn-confirm-yes").addEventListener("click", newTable);
+    $("btn-review-hear").addEventListener("click", () => speak(game.reviewSpeech || ""));
+    $("btn-raise-cancel").addEventListener("click", () => { stopSpeech(); closePanels(); });
+    $("btn-raise-less").addEventListener("click", () => nudge(-1));
+    $("btn-raise-more").addEventListener("click", () => nudge(1));
+    $("btn-raise-go").addEventListener("click", () => { closePanels(); heroAct({ type: "raise", to: raiseTo }); });
+    $("message").addEventListener("click", sayMessage);
+    $("btn-info").addEventListener("click", () => {
+      settings.showInfo = !infoShown();
+      save("settings", settings);
+      render();
+      if (settings.showInfo) sayMessage();
+    });
+    $("best-hand").addEventListener("click", () => {
+      const tb = t();
+      const me = tb.players[ME];
+      tell(`${$("best-hand").textContent.replace("🔊", "").trim()} | Your cards: ${list(me.hole.map(name))}.` +
+        (tb.board.length ? ` | On the table: ${list(tb.board.map(name))}.` : ""));
+    });
+    $("pot").addEventListener("click", () => tell(`The pot is ${fmt(H.pot(t()))}.`));
+    let wasNarrow = narrow();
+    window.addEventListener("resize", () => { if (narrow() !== wasNarrow) { wasNarrow = narrow(); render(); } });
+    for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", () => { stopSpeech(); closePanels(); });
+    ui.wireChoices(onSettingChange);
+    ui.initVoices($("voice-select"), $("btn-test-voice"), "Hank raises to 60. Rose folds.");
+    ui.registerServiceWorker();
+  }
+
+  // Exposed for automated tests only.
+  window.__poker = {
+    get game() { return game; },
+    setAiDelay(ms) { aiDelay = ms; },
+    render() { render(); },
+  };
+
+  init();
+})();

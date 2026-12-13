@@ -1,0 +1,241 @@
+/* Texas Hold'em layout. Shared card-game styles are in ../shared/cards.css. */
+
+/* ---------- Sizes ----------
+   Board cards: five across the middle; your two cards a quarter bigger. Both are
+   limited by the height left after the top bar, players and buttons, so the board
+   row plus your row always fit. */
+:root {
+  --board-w: min(120px, calc((100vw - 300px) / 5.4), calc((100vh - 340px) / 3.1));
+  --hole-w: min(150px, calc(var(--board-w) * 1.25));
+  --act-h: clamp(64px, 9vh, 96px);
+}
+:root[data-size="huge"] {
+  --board-w: min(150px, calc((100vw - 260px) / 5.3), calc((100vh - 330px) / 3.0));
+  --hole-w: min(190px, calc(var(--board-w) * 1.25));
+}
+
+/* Upright tablets: the message box wraps under the board, so the board gets the full
+   width, and there's height to spare for bigger cards. */
+@media (max-aspect-ratio: 1/1) and (min-width: 601px) {
+  :root {
+    --board-w: min(140px, calc((100vw - 70px) / 5.4), calc((100vh - 400px) / 3.1));
+    --hole-w: min(180px, calc(var(--board-w) * 1.3));
+  }
+  :root[data-size="huge"] {
+    --board-w: min(150px, calc((100vw - 60px) / 5.3), calc((100vh - 380px) / 3.0));
+    --hole-w: min(200px, calc(var(--board-w) * 1.35));
+  }
+}
+
+body {
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "top" "seats" "middle" "me" "actions";
+}
+.topbar { grid-area: top; }
+.seats { grid-area: seats; }
+.middle { grid-area: middle; }
+.me { grid-area: me; }
+.actions { grid-area: actions; }
+
+/* ---------- The other players ---------- */
+.seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px 0;
+}
+.seat {
+  flex: 1 1 150px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--key-bg);
+  border: 3px solid var(--soft-line);
+  border-radius: 14px;
+  text-align: left;
+  position: relative;
+}
+.seat.turn { border: 5px solid var(--line); }
+.seat.folded { opacity: 0.45; }
+.seat.winner { border: 5px solid var(--good); }
+/* Two compact lines: name and chips; then style or last action. */
+.seat-text {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  column-gap: 10px;
+  row-gap: 0;
+}
+.seat-name { grid-column: 1; grid-row: 1; }
+.seat-chips { grid-column: 2; grid-row: 1; align-self: baseline; }
+.seat-act { grid-column: 1 / span 2; grid-row: 2; }
+.seat-style { grid-column: 1 / span 2; grid-row: 3; }
+.seat-name { font-size: clamp(20px, 2.6vw, 30px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat-style { font-size: clamp(14px, 1.6vw, 18px); font-weight: 400; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat-chips { font-size: clamp(18px, 2.2vw, 26px); font-weight: 400; }
+.seat-act { font-size: clamp(18px, 2.2vw, 26px); }
+.seat-cards { --card-w: clamp(30px, 4vw, 48px); display: flex; gap: 3px; flex: none; }
+.seat-cards .card { border-width: 2px; border-radius: 6px; }
+.seat.shown .seat-cards { --card-w: clamp(44px, 5.4vw, 64px); }
+.dealer {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 18px;
+}
+
+/* ---------- Board and pot ---------- */
+.middle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 16px;
+  padding: 10px 16px 0;
+}
+.board { --card-w: var(--board-w); display: flex; gap: 8px; }
+.board .slot {
+  width: var(--card-w);
+  height: calc(var(--card-w) * 1.38);
+  border: 3px dashed var(--soft-line);
+  border-radius: 12px;
+}
+.card.best { border: 5px solid var(--good); }
+.pot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 16px;
+  background: var(--key-bg);
+  border: 4px solid var(--line);
+  border-radius: 18px;
+  font-size: clamp(30px, 4.4vw, 56px);
+  line-height: 1.05;
+}
+.pot small { font-size: 0.42em; font-weight: 400; }
+
+/* ---------- Message box: beside the board when there's room, else below ---------- */
+.info-row { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
+.info-row .info-btn { flex: none; }
+.info-row .message {
+  min-height: 2.6em;
+  max-height: calc(var(--board-w) * 1.38 - 46px);   /* never taller than the board row */
+  overflow-y: auto;
+  align-items: flex-start;
+  font-size: clamp(20px, 2.4vw, 30px);
+}
+
+/* ---------- You ---------- */
+.me {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 10px 16px;
+  min-height: 0;
+}
+.hole { --card-w: var(--hole-w); display: flex; gap: 10px; flex: none; }
+.me-info { min-width: 0; display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+.best-hand {
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: clamp(24px, 3.4vw, 40px);
+  line-height: 1.2;
+}
+.me-status { font-size: clamp(20px, 2.6vw, 30px); font-weight: 400; }
+.me.turn .hole .card { border-color: var(--line); }
+
+/* ---------- Raise panel ---------- */
+.raise-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.raise-presets .big-btn { min-height: 90px; }
+.raise-presets .big-btn small { display: block; font-size: 0.6em; font-weight: 400; }
+.raise-presets .big-btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.raise-tune { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.raise-tune .tune { min-width: 110px; font-size: 48px; }
+.raise-amount { font-size: clamp(44px, 7vw, 80px); min-width: 4ch; text-align: center; }
+
+/* ---------- Review ---------- */
+.review-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }
+.review-item {
+  border: 4px solid var(--soft-line);
+  border-radius: 16px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.review-item.mistake { border-color: var(--hearts); }
+.review-item.good { border-color: var(--good); }
+.review-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: clamp(24px, 3.2vw, 36px); }
+.badge-v { padding: 2px 12px; border-radius: 999px; font-size: 0.8em; }
+.badge-v.good { background: var(--good); color: var(--on-good); }
+.badge-v.ok { border: 3px solid var(--soft-line); }
+.badge-v.mistake { background: var(--hearts); color: #000; }
+.review-cards { --card-w: 52px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.review-cards .sep { width: 14px; }
+.review-why { margin: 0; font-weight: 400; font-size: clamp(22px, 2.8vw, 30px); line-height: 1.35; }
+
+/* ---------- Hand rankings ---------- */
+.ranks-list { display: flex; flex-direction: column; gap: 12px; }
+.rank-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 10px 14px;
+  background: var(--key-bg);
+  border: 3px solid var(--soft-line);
+  border-radius: 14px;
+  text-align: left;
+}
+.rank-row .rank-name { flex: 1 1 260px; font-size: clamp(24px, 3.2vw, 34px); }
+.rank-row .rank-name small { display: block; font-size: 0.65em; font-weight: 400; }
+.rank-row .rank-cards { --card-w: 48px; display: flex; gap: 4px; }
+
+/* ---------- Phones ---------- */
+@media (max-width: 600px) {
+  :root, :root[data-size="huge"] {
+    --board-w: min(72px, calc((100vw - 40px) / 5.3));
+    --hole-w: min(124px, calc((100vh - 380px) / 1.4));
+  }
+  .seats { gap: 6px; padding: 6px 8px 0; }
+  /* Phones: each player's box stacks name, chips and last action; face-down cards
+     are left out (a box that isn't dimmed is still in the hand). */
+  .seat { flex: 1 1 100px; flex-direction: column; align-items: stretch; padding: 5px 6px; gap: 3px; border-width: 2px; }
+  .seat-text { grid-template-columns: 1fr; text-align: center; }
+  .seat-name { grid-column: 1; grid-row: 1; font-size: 17px; }
+  .seat-chips { grid-column: 1; grid-row: 2; font-size: 15px; }
+  .seat-act { grid-column: 1; grid-row: 3; font-size: 15px; }
+  .seat-style { display: none; }
+  .seat-cards { order: 2; justify-content: center; --card-w: 30px; }
+  .seat-cards .card.back { display: none; }
+  .seat.shown .seat-cards { --card-w: 32px; }
+  .dealer { width: 24px; height: 24px; font-size: 14px; top: -8px; right: -6px; }
+  .middle { flex-direction: column; flex-wrap: nowrap; gap: 6px; padding: 6px 8px 0; }
+  .info-row { flex: none; width: 100%; flex-direction: row; gap: 6px; }
+  .info-row .message { max-height: 4.2em; }
+  .board { gap: 4px; }
+  .pot { flex-direction: row; gap: 10px; align-items: baseline; font-size: 28px; padding: 4px 14px; border-width: 3px; }
+  .info-row .info-btn { font-size: 15px; padding: 4px 6px; }
+  .message { font-size: 17px; padding: 6px 8px; }
+  .me { gap: 10px; padding: 6px 8px; }
+  .best-hand { font-size: 20px; }
+  .me-status { font-size: 16px; }
+  .actions { padding: 6px 8px 10px; gap: 8px; }
+  .act { font-size: 19px; padding: 4px 6px; }
+  .raise-tune .tune { min-width: 80px; }
+}

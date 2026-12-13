@@ -10,6 +10,7 @@ no server or account.
 | [Word Flower](word-flower/) | Make as many words as you can from seven big letters. Spoken hints. |
 | [Gin Rummy](gin/) | Standard gin rummy against the computer. Giant cards, spoken moves, hints. |
 | [Cribbage](cribbage/) | Two-player cribbage against the computer, to 121. Spoken counting, a pegboard. |
+| [Texas Hold'em](poker/) | No-limit hold'em against 1–5 computer players, with a "What did I do wrong?" review. |
 
 ## Layout
 
@@ -96,6 +97,40 @@ Low-vision design (same themes, sizes, font and speech settings as Word Guess):
 The word lists are built by `tools/build_flower.py` from SCOWL (common words, no
 names) filtered by everyday frequency, with `tools/flower_blocklist.txt` removing
 rude words.
+
+## Texas Hold'em
+
+No-limit Texas Hold'em against 1 to 5 computer players (chosen in the Menu, default 3),
+blinds 10/20, 1,000 chips each. It's an endless table: anyone who runs out buys back in.
+
+- **The table:** each opponent's name, playing style, chips and last action, with the
+  dealer button; the five shared cards and the **pot** in large type; your two cards
+  bigger still, with your hand in words ("Your best hand: two pair, kings and 7s") and
+  the cards that make it outlined in green.
+- **Betting:** Fold / Check / Call and **Bet… / Raise…**, which opens a screen of big
+  preset amounts (smallest allowed, 3× before the flop, half the pot, the pot, all in)
+  plus − / + to fine-tune. Every move at the table is read aloud ("Hank raises to 60.").
+- **Hint** gives a suggestion with your chances ("Call: calling 40 needs 22%, and you
+  have about 38% against 2 players").
+- **What did I do wrong?** (or **Review my play** after a hand you didn't lose) grades
+  each of your decisions: your chances at that point against the kinds of hands the
+  others' betting suggested, the pot odds, and a verdict (Good / OK / Mistake) with the
+  reason. It's a careful estimate, not a poker solver.
+- **Hands** lists the poker hands from best to worst with example cards.
+- Same speech, silent mode, message toggle, hold-to-enlarge and phone layout as the other
+  card games.
+
+The computer players (Rose, careful; Hank, likes to bluff; Mae, solid; Ozzie, bets big;
+Lou, plays lots of hands) only use their own cards, the board and the betting. They
+estimate their chances by dealing out hundreds of imaginary finishes.
+
+`poker/engine.js` has the rules (hand ranking, blinds including heads-up, minimum raises,
+all-ins, side pots, split pots); `poker/ai.js` the strategy and the review.
+`node poker/test/engine.test.js` checks the hand ranking against the exact category
+counts of all 2,598,960 five-card hands, seven-card hands against the best of 21,
+side pots, and 7,500 random hands for chip conservation; `node poker/test/ai.test.js`
+checks winning chances against known figures (aces vs a random hand: 85%), the review,
+and that the computer players beat a random player.
 
 ## Cribbage
 

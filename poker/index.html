@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en" data-theme="yellow" data-size="large">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Texas Hold'em</title>
+  <meta name="description" content="No-limit Texas Hold'em against computer players, with giant cards, spoken play and a hand review, for low vision.">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Hold'em">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="../shared/cards.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button id="btn-chips" class="bar-btn score-btn" type="button"><span id="chips-text"></span></button>
+    <button id="btn-hint" class="bar-btn" type="button"><span class="bar-icon" aria-hidden="true">💡</span> <span>Hint</span></button>
+    <button id="btn-ranks" class="bar-btn" type="button"><span class="bar-icon" aria-hidden="true">🏆</span> <span>Hands</span></button>
+    <button id="btn-menu" class="bar-btn" type="button"><span class="bar-icon" aria-hidden="true">⚙</span> <span>Menu</span></button>
+  </header>
+
+  <section id="seats" class="seats" aria-label="The other players"></section>
+
+  <section class="middle">
+    <div id="board" class="board" aria-label="Shared cards"></div>
+    <button id="pot" class="pot" type="button"></button>
+    <div class="info-row">
+      <button id="btn-info" class="hand-label info-btn" type="button"></button>
+      <button id="message" class="message" type="button" aria-live="polite"></button>
+    </div>
+  </section>
+
+  <section class="me">
+    <div id="hole" class="hole" aria-label="Your cards"></div>
+    <div class="me-info">
+      <button id="best-hand" class="best-hand" type="button"></button>
+      <div id="me-status" class="me-status"></div>
+    </div>
+  </section>
+
+  <nav id="actions" class="actions"></nav>
+
+  <!-- Full-screen panels -->
+  <div id="panel-raise" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2>Raise to how much?</h2>
+        <button id="btn-raise-cancel" class="big-btn close" type="button">Cancel</button>
+      </div>
+      <p id="raise-context" class="note"></p>
+      <div id="raise-presets" class="raise-presets"></div>
+      <div class="raise-tune">
+        <button id="btn-raise-less" class="big-btn tune" type="button" aria-label="Less">−</button>
+        <div id="raise-amount" class="raise-amount" aria-live="polite"></div>
+        <button id="btn-raise-more" class="big-btn tune" type="button" aria-label="More">+</button>
+      </div>
+      <button id="btn-raise-go" class="big-btn primary wide" type="button"></button>
+    </div>
+  </div>
+
+  <div id="panel-review" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2 id="review-title">How did I play?</h2>
+        <button class="big-btn close" data-close type="button">Close</button>
+      </div>
+      <p id="review-summary" class="summary"></p>
+      <button id="btn-review-hear" class="big-btn wide speech-only" type="button">🔊 Read it to me</button>
+      <ol id="review-list" class="review-list"></ol>
+      <p class="note">Chances are estimated by dealing out thousands of possible finishes, assuming each opponent holds the kinds of hands their bets suggested. It's a careful estimate, not a perfect one: close decisions can go either way.</p>
+    </div>
+  </div>
+
+  <div id="panel-ranks" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2>Poker hands, best first</h2>
+        <button class="big-btn close" data-close type="button">Close</button>
+      </div>
+      <div id="ranks-list" class="ranks-list"></div>
+    </div>
+  </div>
+
+  <div id="panel-menu" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2>Menu</h2>
+        <button class="big-btn close" data-close type="button">Close</button>
+      </div>
+
+      <button id="btn-new" class="big-btn primary wide" type="button">Start a new table</button>
+      <button id="btn-help" class="big-btn wide" type="button">🔊 How to play</button>
+
+      <div class="setting">
+        <h3>Computer players</h3>
+        <div class="choices" data-setting="opponents">
+          <button type="button" data-value="1">1</button>
+          <button type="button" data-value="2">2</button>
+          <button type="button" data-value="3">3</button>
+          <button type="button" data-value="4">4</button>
+          <button type="button" data-value="5">5</button>
+        </div>
+        <p class="note">Takes effect when you start a new table. Everyone starts with 1,000 chips; blinds are 10 and 20. Anyone who runs out buys back in.</p>
+      </div>
+
+      <div class="setting">
+        <h3>How fast the others play</h3>
+        <div class="choices" data-setting="pace">
+          <button type="button" data-value="slow">Slow</button>
+          <button type="button" data-value="normal">Normal</button>
+          <button type="button" data-value="fast">Fast</button>
+        </div>
+      </div>
+
+      <div class="setting">
+        <h3>Colors</h3>
+        <div class="choices" data-setting="theme">
+          <button type="button" data-value="yellow">Yellow on black</button>
+          <button type="button" data-value="white">White on black</button>
+          <button type="button" data-value="light">Black on white</button>
+        </div>
+      </div>
+
+      <div class="setting">
+        <h3>Card size</h3>
+        <div class="choices" data-setting="size">
+          <button type="button" data-value="large">Large</button>
+          <button type="button" data-value="huge">Huge</button>
+        </div>
+      </div>
+
+      <div class="setting">
+        <h3>Speech</h3>
+        <div class="choices" data-setting="silent">
+          <button type="button" data-value="false">🔊 Speech on</button>
+          <button type="button" data-value="true">🔇 Play silently</button>
+        </div>
+        <p class="note">When playing silently, hints and the other things the game would say are shown in the message box instead.</p>
+        <div class="choices speech-only" data-setting="speakCards">
+          <button type="button" data-value="true">Say each card I tap</button>
+          <button type="button" data-value="false">Stay quiet when I tap</button>
+        </div>
+        <div class="choices speech-only" data-setting="autoSpeak">
+          <button type="button" data-value="true">Read every move aloud</button>
+          <button type="button" data-value="false">Only when asked</button>
+        </div>
+      </div>
+
+      <div class="setting speech-only">
+        <h3>Speaking speed</h3>
+        <div class="choices" data-setting="rate">
+          <button type="button" data-value="0.7">Slow</button>
+          <button type="button" data-value="0.85">Medium</button>
+          <button type="button" data-value="1">Normal</button>
+        </div>
+      </div>
+
+      <div class="setting speech-only">
+        <h3>Voice</h3>
+        <select id="voice-select" class="voice-select"></select>
+        <button id="btn-test-voice" class="big-btn" type="button">🔊 Test voice</button>
+        <p class="note">To try other voices on iPad or iPhone: Settings → Accessibility → Read &amp; Speak → Voices → English. Safari often doesn’t offer downloaded “Enhanced” or “Premium” voices to web games, so they may not appear in this list. If one does, it’s chosen automatically.</p>
+      </div>
+
+      <p id="menu-stats" class="note"></p>
+      <p class="note version">Version 2026-12-13d</p>
+    </div>
+  </div>
+
+  <div id="panel-confirm" class="panel" hidden>
+    <div class="panel-body center">
+      <p class="big-title">Start a new table? Everyone's chips go back to 1,000.</p>
+      <button id="btn-confirm-yes" class="big-btn primary" type="button">Yes, new table</button>
+      <button class="big-btn" data-close type="button">No, keep playing</button>
+    </div>
+  </div>
+
+  <script src="../shared/cards.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="engine.js"></script>
+  <script src="ai.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
