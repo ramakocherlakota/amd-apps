@@ -9,6 +9,7 @@ no server or account.
 | [Word Guess](word-guess/) | Guess a hidden 4- or 5-letter word. Giant letters, spoken clues. |
 | [Word Flower](word-flower/) | Make as many words as you can from seven big letters. Spoken hints. |
 | [Gin Rummy](gin/) | Standard gin rummy against the computer. Giant cards, spoken moves, hints. |
+| [Cribbage](cribbage/) | Two-player cribbage against the computer, to 121. Spoken counting, a pegboard. |
 
 ## Layout
 
@@ -25,6 +26,13 @@ To add an app: create a new folder with its own `index.html`, and add a card for
 to the root `index.html` (copy the Word Guess `<a class="app">` line) and a row to the
 table above. Each app keeps its own settings and can be added to the iPad Home Screen
 separately.
+
+The card games share code in `shared/`: `cards.js` (card names, sorting, shuffling),
+`ui.js` (saved settings, speech with pauses and Safari workarounds, big cards,
+hold-to-enlarge, panels, How to play, the common Menu settings) and `cards.css` (the
+themes, the Atkinson Hyperlegible font, cards, buttons and panels). A new card game
+loads those first and adds its own `engine.js`, `app.js` and `style.css`; its service
+worker caches the shared files too.
 
 ## Word Guess
 
@@ -88,6 +96,35 @@ Low-vision design (same themes, sizes, font and speech settings as Word Guess):
 The word lists are built by `tools/build_flower.py` from SCOWL (common words, no
 names) filtered by everyday frequency, with `tools/flower_blocklist.txt` removing
 rude words.
+
+## Cribbage
+
+Standard two-player cribbage against the computer: six cards each, two to the dealer's
+crib, the starter (a jack is 2 for his heels), pegging to 31 with go and last card,
+then the hands and crib counted (fifteens, pairs, runs, flushes, nobs), first to 121.
+The deal alternates; the computer deals first. Skunks (under 91) and double skunks
+(under 61) are announced.
+
+- **Big cards** (the same look as Gin Rummy, including hold-to-enlarge) and a large
+  **Count** during pegging, with the cards in the current count marked You or Me.
+- **Two taps** to act: choose two cards and tap Put in crib; choose a card and tap
+  Play. Cards that would go over 31 are dimmed; when nothing fits, a big **Go** button
+  appears.
+- **Counting the hands** gets its own screen: the four cards and the starter, then each
+  item with its cards ("Fifteen 4: 4♣ + 5♦ + 6♠", "A run of 4: 3♠ 4♣ 5♦ 6♠"), read aloud
+  the way people count ("fifteen 2, fifteen 4, a pair makes 6…").
+- **The score** sits in the top bar; tapping it opens a **pegboard**: three streets of
+  40 holes per player plus the game hole, each player with a front and back peg.
+- **Hint** suggests which two cards to put in the crib (with the kept hand's average
+  score) and which card to play; the same speech, silent mode, message toggle and
+  phone layout as Gin Rummy.
+
+`cribbage/engine.js` is written for any number of players: the deal and the pegging
+already handle 3 (five cards each, one from the deck to the crib) and 4. The screen is
+two-player for now. `node cribbage/test/engine.test.js 400` checks the hand scoring
+against an independent brute-force scorer on 20,000 random hands, plus known hands
+(the 29), pegging cases, and full computer games for 2, 3 and 4 players (Medium beats
+Easy about three games in four).
 
 ## Gin Rummy
 

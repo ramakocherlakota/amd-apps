@@ -1,0 +1,200 @@
+/* Cribbage layout. Shared card-game styles are in ../shared/cards.css. */
+
+/* ---------- Sizes ----------
+   Up to six cards in one row of the hand (iPad), limited by the screen height too. */
+:root {
+  --card-cap: 150px;
+  --card-w: min(var(--card-cap), calc((100vw - 90px) / 6.3), calc((100vh - 330px) / 2.9));
+  --act-h: clamp(64px, 9vh, 96px);
+}
+:root[data-size="huge"] {
+  --card-cap: 190px;
+  --card-w: min(var(--card-cap), calc((100vw - 70px) / 6.1), calc((100vh - 300px) / 2.6));
+}
+
+/* Named rows, so a hidden section (the pegging area outside pegging) leaves its
+   row empty instead of shifting the others up. */
+body {
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "top" "table" "peg" "hand" "actions";
+}
+.topbar { grid-area: top; }
+.table { grid-area: table; }
+.peg-area { grid-area: peg; }
+.hand-area { grid-area: hand; }
+.actions { grid-area: actions; }
+
+/* ---------- Table: starter, crib, my cards ---------- */
+.table {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px 0;
+  min-height: 0;
+}
+.piles { display: flex; gap: 12px; flex: none; }
+.pile {
+  --card-w: calc(min(var(--card-cap), calc((100vw - 90px) / 6.3), calc((100vh - 330px) / 2.9)) * 0.72);
+  position: relative;
+  padding: 0;
+  background: none;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.pile-label { font-size: clamp(16px, 2.2vw, 24px); white-space: nowrap; }
+.pile .stack { position: relative; width: var(--card-w); height: calc(var(--card-w) * 1.38); }
+.pile .stack .card { position: absolute; left: 0; top: 0; }
+.pile .badge {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  min-width: 1.6em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: calc(var(--card-w) * 0.24);
+  text-align: center;
+}
+.pile .empty {
+  width: var(--card-w);
+  height: calc(var(--card-w) * 1.38);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px dashed var(--soft-line);
+  border-radius: 12px;
+  color: var(--dim);
+  font-size: calc(var(--card-w) * 0.2);
+}
+.card.starter { border: 6px solid var(--good); }
+
+/* ---------- Pegging: the big count and the cards played ---------- */
+.peg-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 8px 16px 0;
+  min-height: 0;
+}
+.peg-area[hidden] { display: none !important; }
+.count {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 2.6em;
+  padding: 6px 14px;
+  background: var(--key-bg);
+  border: 4px solid var(--line);
+  border-radius: 18px;
+  font-size: clamp(40px, 6vw, 72px);
+  line-height: 1;
+}
+.count small { font-size: 0.32em; font-weight: 400; margin-bottom: 4px; }
+.peg-seq {
+  --card-w: calc(min(var(--card-cap), calc((100vw - 90px) / 6.3), calc((100vh - 330px) / 2.9)) * 0.62);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: calc(var(--card-w) * 1.38 + 26px);
+  align-items: flex-start;
+}
+.peg-card { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.peg-card .who { font-size: calc(var(--card-w) * 0.22); font-weight: 400; }
+.peg-card.mine .card { border-style: dashed; }
+.peg-empty { align-self: center; font-size: clamp(20px, 2.6vw, 30px); font-weight: 400; color: var(--dim); }
+
+/* ---------- Hand ---------- */
+.hand-area {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: 12px 10px;
+  padding-top: calc(var(--card-w) * 0.14);
+}
+.card.dim { opacity: 0.45; }
+
+/* ---------- Counting the hands ---------- */
+.show-cards {
+  --card-w: min(118px, calc((100vw - 110px) / 5.6));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  align-items: flex-end;
+}
+.show-cards .starter-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-left: 12px; }
+.show-cards .starter-wrap > span { font-size: clamp(18px, 2.4vw, 26px); }
+.show-items {
+  margin: 0;
+  padding-left: 1.6em;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: clamp(26px, 3.6vw, 40px);
+  line-height: 1.25;
+}
+.show-items .pts { font-weight: 400; }
+.show-items .none { list-style: none; margin-left: -1.6em; font-weight: 400; }
+.result-buttons { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+.result-buttons .big-btn { flex: 1 1 300px; }
+
+/* ---------- Pegboard ---------- */
+.board-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  justify-content: center;
+  font-size: clamp(28px, 4vw, 44px);
+}
+.board-scores .you { color: var(--fg); }
+.board-scores .me { color: var(--diamonds); }
+.board svg { display: block; width: 100%; height: auto; }
+
+/* ---------- Phones ----------
+   Four cards to a row, so the six-card hand takes two rows of big cards. */
+@media (max-width: 600px) {
+  :root, :root[data-size="huge"] {
+    --card-w: min(112px, calc((100vw - 34px) / 4.25), calc((100vh - 300px) / 3.6));
+  }
+  .table { gap: 8px; padding: 8px 8px 0; align-items: stretch; }
+  .piles { gap: 6px; }
+  .pile { --card-w: calc(min(112px, calc((100vw - 34px) / 4.25), calc((100vh - 300px) / 3.6)) * 0.55); }
+  .pile-label { font-size: 13px; }
+  .info { gap: 6px; }
+  .info .hand-label { font-size: 16px; padding: 4px 6px; min-height: 40px; }
+  .message { font-size: 17px; padding: 6px 8px; }
+  .peg-area { gap: 10px; padding: 6px 8px 0; }
+  .count { font-size: 40px; padding: 4px 10px; border-width: 3px; }
+  .peg-seq { --card-w: calc(min(112px, calc((100vw - 34px) / 4.25), calc((100vh - 300px) / 3.6)) * 0.5); gap: 4px; }
+  .hand-area { padding: 4px 8px; }
+  .hand { gap: 10px 6px; }
+  .actions { padding: 6px 8px 10px; gap: 8px; }
+  .act { font-size: 20px; }
+}
+
+/* Pegboard drawing (inline SVG): a dark board, small holes, big bright pegs. */
+.bd-board { fill: var(--key-bg); stroke: var(--soft-line); stroke-width: 4; }
+.bd-hole { fill: var(--bg); stroke: var(--soft-line); stroke-width: 2; }
+.bd-num { fill: var(--dim); font-size: 22px; font-weight: 700; }
+.bd-lane { font-size: 26px; font-weight: 700; }
+.bd-lane.you { fill: var(--fg); }
+.bd-lane.me { fill: var(--diamonds); }
+.bd-peg { stroke: var(--bg); stroke-width: 4; }
+.bd-peg.you { fill: var(--fg); }
+.bd-peg.me { fill: var(--diamonds); }
+.bd-peg.back { fill-opacity: 0.45; }

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#000"/>
+  <rect x="40" y="150" width="432" height="212" rx="34" fill="#1d1d1d" stroke="#ffe600" stroke-width="10"/>
+  <circle cx="92" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="128" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="164" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="200" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="236" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="286" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="322" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="358" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="394" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="430" cy="215" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="92" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="128" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="164" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="200" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="236" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="286" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="322" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="358" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="394" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="430" cy="297" r="9" fill="#000" stroke="#7a7a7a" stroke-width="3"/>
+  <circle cx="200" cy="215" r="24" fill="#ffe600"/>
+  <circle cx="356" cy="297" r="24" fill="#ff9f1a"/>
+</svg>

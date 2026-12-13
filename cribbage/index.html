@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en" data-theme="yellow" data-size="large">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cribbage</title>
+  <meta name="description" content="Cribbage against the computer, with giant cards, spoken play and a pegboard, for low vision.">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Cribbage">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="../shared/cards.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button id="btn-score" class="bar-btn score-btn" type="button" aria-label="Score and pegboard"><span id="score-text"></span></button>
+    <button id="btn-hint" class="bar-btn" type="button"><span class="bar-icon" aria-hidden="true">💡</span> <span>Hint</span></button>
+    <button id="btn-menu" class="bar-btn" type="button"><span class="bar-icon" aria-hidden="true">⚙</span> <span>Menu</span></button>
+  </header>
+
+  <section class="table">
+    <div class="piles">
+      <button id="pile-starter" class="pile" type="button" aria-label="Starter card"></button>
+      <button id="pile-crib" class="pile" type="button" aria-label="The crib"></button>
+      <button id="pile-cpu" class="pile" type="button" aria-label="My cards"></button>
+    </div>
+    <div class="info">
+      <button id="btn-info" class="hand-label info-btn" type="button"></button>
+      <button id="message" class="message" type="button" aria-live="polite"></button>
+    </div>
+  </section>
+
+  <section id="peg-area" class="peg-area" aria-label="Pegging">
+    <button id="count" class="count" type="button"></button>
+    <div id="peg-seq" class="peg-seq"></div>
+  </section>
+
+  <section class="hand-area">
+    <div id="hand" class="hand" role="group" aria-label="Your hand"></div>
+  </section>
+
+  <nav id="actions" class="actions"></nav>
+
+  <!-- Full-screen panels -->
+  <div id="panel-show" class="panel" hidden>
+    <div class="panel-body">
+      <p id="show-title" class="big-title center-text"></p>
+      <div id="show-cards" class="show-cards"></div>
+      <ol id="show-items" class="show-items"></ol>
+      <p id="show-total" class="summary"></p>
+      <div class="result-buttons">
+        <button id="btn-show-next" class="big-btn primary" type="button">Next</button>
+        <button id="btn-show-hear" class="big-btn speech-only" type="button">🔊 Hear it again</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel-board" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2>Pegboard</h2>
+        <button class="big-btn close" data-close type="button">Close</button>
+      </div>
+      <div id="board-scores" class="board-scores"></div>
+      <div id="board" class="board"></div>
+      <p class="note">Each player has two pegs: the front peg is your score, the back peg is where you were before your last points. First to 121 (the game hole at the end) wins.</p>
+    </div>
+  </div>
+
+  <div id="panel-result" class="panel" hidden>
+    <div class="panel-body center">
+      <p id="result-title" class="big-title"></p>
+      <p id="result-summary" class="summary"></p>
+      <button id="btn-result-new" class="big-btn primary" type="button">New game</button>
+      <button id="btn-result-board" class="big-btn" type="button">See the pegboard</button>
+    </div>
+  </div>
+
+  <div id="panel-menu" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2>Menu</h2>
+        <button class="big-btn close" data-close type="button">Close</button>
+      </div>
+
+      <button id="btn-new" class="big-btn primary wide" type="button">Start a new game</button>
+      <button id="btn-help" class="big-btn wide" type="button">🔊 How to play</button>
+
+      <div class="setting">
+        <h3>How well I play</h3>
+        <div class="choices" data-setting="level">
+          <button type="button" data-value="easy">Easy</button>
+          <button type="button" data-value="medium">Medium</button>
+        </div>
+      </div>
+
+      <div class="setting">
+        <h3>Colors</h3>
+        <div class="choices" data-setting="theme">
+          <button type="button" data-value="yellow">Yellow on black</button>
+          <button type="button" data-value="white">White on black</button>
+          <button type="button" data-value="light">Black on white</button>
+        </div>
+      </div>
+
+      <div class="setting">
+        <h3>Card size</h3>
+        <div class="choices" data-setting="size">
+          <button type="button" data-value="large">Large</button>
+          <button type="button" data-value="huge">Huge</button>
+        </div>
+      </div>
+
+      <div class="setting">
+        <h3>Speech</h3>
+        <div class="choices" data-setting="silent">
+          <button type="button" data-value="false">🔊 Speech on</button>
+          <button type="button" data-value="true">🔇 Play silently</button>
+        </div>
+        <p class="note">When playing silently, hints and the other things the game would say are shown in the message box instead.</p>
+        <div class="choices speech-only" data-setting="speakCards">
+          <button type="button" data-value="true">Say each card I tap</button>
+          <button type="button" data-value="false">Stay quiet when I tap</button>
+        </div>
+        <div class="choices speech-only" data-setting="autoSpeak">
+          <button type="button" data-value="true">Read my moves aloud</button>
+          <button type="button" data-value="false">Only when asked</button>
+        </div>
+      </div>
+
+      <div class="setting speech-only">
+        <h3>Speaking speed</h3>
+        <div class="choices" data-setting="rate">
+          <button type="button" data-value="0.7">Slow</button>
+          <button type="button" data-value="0.85">Medium</button>
+          <button type="button" data-value="1">Normal</button>
+        </div>
+      </div>
+
+      <div class="setting speech-only">
+        <h3>Voice</h3>
+        <select id="voice-select" class="voice-select"></select>
+        <button id="btn-test-voice" class="big-btn" type="button">🔊 Test voice</button>
+        <p class="note">To try other voices on iPad: Settings → Accessibility → Read &amp; Speak → Voices → English. Safari often doesn’t offer downloaded “Enhanced” or “Premium” voices to web games, so they may not appear in this list. If one does, it’s chosen automatically.</p>
+      </div>
+
+      <p id="menu-stats" class="note"></p>
+      <p class="note version">Version 2026-12-13c</p>
+    </div>
+  </div>
+
+  <div id="panel-confirm" class="panel" hidden>
+    <div class="panel-body center">
+      <p class="big-title">Stop this game and start a new one?</p>
+      <button id="btn-confirm-yes" class="big-btn primary" type="button">Yes, new game</button>
+      <button class="big-btn" data-close type="button">No, keep playing</button>
+    </div>
+  </div>
+
+  <script src="../shared/cards.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
