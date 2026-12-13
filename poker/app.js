@@ -96,8 +96,16 @@
     const tb = t();
     if (tb.street !== "done" && tb.toAct === ME) {
       const o = H.options(tb, ME);
-      prompt = o.canCheck ? " Your turn: you can check." : ` Your turn: ${fmt(o.toCall)} to call.`;
-      promptSay = o.canCheck ? " | Your turn. You can check." : ` | Your turn. ${o.toCall} to call.`;
+      if (bbOption(tb)) {
+        prompt = " Your turn. Nobody raised your big blind, so you can check to see the flop for free, or raise.";
+        promptSay = " | Your turn. Nobody raised your big blind. | You can check, to see the flop without paying more, or raise.";
+      } else if (o.canCheck) {
+        prompt = " Your turn. Nobody has bet: check to bet nothing, or bet.";
+        promptSay = " | Your turn. Nobody has bet. | You can check, which means bet nothing, or you can bet.";
+      } else {
+        prompt = ` Your turn: ${fmt(o.toCall)} to call.`;
+        promptSay = ` | Your turn. ${o.toCall} to call.`;
+      }
     }
     setMessage((told.show + prompt).trim());
     if (tb.street === "done") handOver();
@@ -230,6 +238,37 @@
     return `Raised to ${fmt(to)}`;
   }
 
+  // The big blind's "option": before the flop, nobody raised, so the big blind may
+  // check (the 20 already in covers it) or raise.
+  function bbOption(tb) {
+    return tb.street === "preflop" && tb.toAct === ME && tb.bbSeat === ME && H.options(tb, ME).canCheck;
+  }
+  // Short position labels: D (dealer button), SB (small blind), BB (big blind).
+  function posTags(tb, i) {
+    const tags = [];
+    if (tb.button === i) tags.push("D");
+    if (tb.sbSeat === i) tags.push("SB");
+    if (tb.bbSeat === i) tags.push("BB");
+    return tags;
+  }
+  function posWords(tb, i) {
+    const w = [];
+    if (tb.button === i) w.push("the dealer button");
+    if (tb.sbSeat === i) w.push("the small blind");
+    if (tb.bbSeat === i) w.push("the big blind");
+    return list(w);
+  }
+  const ORD = ["first", "second", "third", "fourth", "fifth", "sixth"];
+  const ORD_SHORT = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
+  // Where you are in this betting round: { place, of, before: [players who act before you] }.
+  function myOrder(tb) {
+    if (tb.street === "done" || tb.players[ME].folded) return null;
+    const order = H.actingOrder(tb);
+    const k = order.indexOf(ME);
+    if (k < 0 || order.length < 2) return null;
+    return { place: k, of: order.length, before: order.slice(0, k), order };
+  }
+
   function cardWithZoom(c, cls) {
     const el = cardEl(c, cls);
     el.addEventListener("pointerdown", () => showZoom(c, el));
@@ -269,13 +308,14 @@
         : p.allIn ? "All in" : (!done && tb.toAct === i) ? "Thinking…" : lastWords(p);
       text.append(nm, sty, ch, act);
       seat.append(cards, text);
-      if (tb.button === i) {
-        const d = document.createElement("span"); d.className = "dealer"; d.textContent = "D"; d.setAttribute("aria-label", "dealer");
+      const tags = posTags(tb, i);
+      if (tags.length) {
+        const d = document.createElement("span"); d.className = "dealer"; d.textContent = tags.join(" "); d.setAttribute("aria-label", posWords(tb, i));
         seat.appendChild(d);
       }
       seat.addEventListener("click", () => tell(`${p.name}, ${sty.textContent}. | ${fmt(p.chips)} chips. | ` +
         (p.folded ? "Folded this hand." : p.allIn ? "All in." : lastWords(p) ? lastWords(p) + "." : "Hasn't acted yet.") +
-        (tb.button === i ? " | Has the dealer button." : "")));
+        (tags.length ? ` | Has ${posWords(tb, i)}.` : "")));
       return seat;
     }).filter(Boolean);
     $("seats").replaceChildren(...els);
@@ -322,9 +362,10 @@
     const bits = [`Chips ${fmt(me.chips)}`];
     if (tb.street === "done" && tb.result && tb.result.winnings[ME]) bits.unshift(`You won ${fmt(tb.result.winnings[ME])}!`);
     if (me.bet) bits.push(`bet ${fmt(me.bet)}`);
-    if (tb.button === ME) bits.push("dealer");
-    if (tb.sbSeat === ME && tb.street === "preflop") bits.push("small blind");
-    if (tb.bbSeat === ME && tb.street === "preflop") bits.push("big blind");
+    const tags = posTags(tb, ME);
+    if (tags.length) bits.push(tags.join(" "));
+    const ord = myOrder(tb);
+    if (ord) bits.push(`You act ${ORD_SHORT[ord.place]} of ${ord.of}`);
     $("me-status").textContent = bits.join(" · ");
     document.querySelector(".me").classList.toggle("turn", tb.street !== "done" && tb.toAct === ME);
   }
@@ -351,7 +392,9 @@
       const o = H.options(tb, ME);
       const me = tb.players[ME];
       if (!o.canCheck) a.push(actButton("Fold", "", () => heroAct({ type: "fold" })));
-      if (o.canCheck) a.push(actButton("Check", "primary", () => heroAct({ type: "check" })));
+      if (o.canCheck) {
+        a.push(actButton(bbOption(tb) ? "Check (see the flop)" : "Check (bet nothing)", "primary", () => heroAct({ type: "check" })));
+      }
       else {
         const allIn = o.toCall >= me.chips;
         a.push(actButton(allIn ? `Call ${fmt(o.toCall)} (all in)` : `Call ${fmt(o.toCall)}`, "primary", () => heroAct({ type: "call" })));
@@ -520,15 +563,108 @@
     say("Poker hands, from best to worst. Tap any one to hear it.");
   }
 
+  // ---------- Betting history for this hand ----------
+  const STREET_NAME = { preflop: "Before the flop", flop: "After the flop", turn: "After the turn", river: "After the river" };
+  function historyWords(h) {
+    if (h.type === "blind") {
+      const what = h.what === "small" || /small|sb/i.test(String(h.what)) ? "small" : "big";
+      return h.player === ME ? `You post the ${what} blind, ${fmt(h.amount)}.` : `${who(h.player)} posts the ${what} blind, ${fmt(h.amount)}.`;
+    }
+    return actionWords(h.player, h.type, h.amount, h.to, h.allIn);
+  }
+  function showHistory() {
+    const tb = t();
+    const rows = [];
+    const sayIt = [];
+    const ord = myOrder(tb);
+    // Who acts in what order this round.
+    if (tb.street !== "done") {
+      const order = H.actingOrder(tb);
+      const box = document.createElement("div");
+      box.className = "hist-order";
+      const h = document.createElement("h3");
+      h.textContent = `Betting order ${tb.street === "preflop" ? "before the flop" : "this round"}`;
+      const ol = document.createElement("ol");
+      order.forEach((i) => {
+        const li = document.createElement("li");
+        li.textContent = (i === ME ? "You" : who(i)) + (posTags(tb, i).length ? ` (${posTags(tb, i).join(" ")})` : "") +
+          (tb.toAct === i ? (i === ME ? " ← your turn" : " ← to act") : "");
+        if (i === ME) li.classList.add("you");
+        if (tb.toAct === i) li.classList.add("now");
+        ol.appendChild(li);
+      });
+      box.append(h, ol);
+      rows.push(box);
+      const names = order.map((i) => (i === ME ? "you" : who(i)));
+      sayIt.push(`The betting order ${tb.street === "preflop" ? "before the flop" : "this round"} is ${list(names)}.` +
+        (ord ? ` You act ${ORD[ord.place]} of ${ord.of}.` : ""));
+    }
+    // The actions, street by street.
+    const streets = ["preflop", "flop", "turn", "river"];
+    const boardAt = { preflop: 0, flop: 3, turn: 4, river: 5 };
+    for (const st of streets) {
+      const acts = tb.history.filter((h) => h.street === st);
+      if (!acts.length && !(tb.board.length >= boardAt[st] && st !== "preflop" && tb.board.length)) continue;
+      if (st !== "preflop" && tb.board.length < boardAt[st]) continue;
+      const sec = document.createElement("div");
+      sec.className = "hist-street";
+      const head = document.createElement("h3");
+      head.textContent = STREET_NAME[st];
+      sec.appendChild(head);
+      if (st !== "preflop") {
+        const cs = document.createElement("span");
+        cs.className = "hist-board";
+        tb.board.slice(0, boardAt[st]).forEach((c) => cs.appendChild(cardWithZoom(c)));
+        sec.appendChild(cs);
+      }
+      const ul = document.createElement("ul");
+      const said = [];
+      for (const h of acts) {
+        const li = document.createElement("li");
+        li.textContent = historyWords(h);
+        if (h.player === ME) li.classList.add("you");
+        ul.appendChild(li);
+        said.push(historyWords(h));
+      }
+      if (!acts.length) {
+        const li = document.createElement("li");
+        li.textContent = "No betting yet.";
+        ul.appendChild(li);
+      }
+      sec.appendChild(ul);
+      rows.push(sec);
+      const isCurrent = st === tb.street || (tb.street === "done" && st === streets.filter((x) => tb.history.some((h) => h.street === x)).pop());
+      if (isCurrent && said.length) sayIt.push(`${STREET_NAME[st]}: | ${said.join(" | ")}`);
+    }
+    const potLine = document.createElement("p");
+    potLine.className = "hist-pot";
+    potLine.textContent = `Pot: ${fmt(H.pot(tb))}`;
+    rows.push(potLine);
+    $("history-list").replaceChildren(...rows);
+    openPanel("panel-history");
+    tell(sayIt.join(" | "));
+  }
+
   // ---------- Help and settings ----------
   const HELP = "No-limit Texas Hold'em. Each hand, everyone gets two cards of their own, face down. " +
     "Five shared cards are dealt face up in the middle: three at once (the flop), then one (the turn), " +
     "then one more (the river). Your hand is the best five cards from your two and the five shared ones. " +
-    "Before each deal two players post blinds, 10 and 20, so there's something to win. Then everyone in turn " +
-    "can fold, check if nobody has bet, call to match a bet, or bet or raise any amount up to all their chips. " +
-    "There's a round of betting before the flop and after each new card. If everyone else folds, the last " +
+    "| How a hand starts. One player has the dealer button, marked D. It moves one seat to the left each hand. " +
+    "The player to the left of the dealer posts the small blind, 10 chips, marked SB. The next player posts " +
+    "the big blind, 20 chips, marked BB. Blinds are forced bets, so there's always something to win. " +
+    "| Who goes first. Before the flop, the player to the left of the big blind acts first, and the betting goes " +
+    "around to the left, so the blinds act last. After the flop, and after the turn and river, the first player " +
+    "still in the hand to the left of the dealer acts first, and the dealer acts last. With just two players, " +
+    "the dealer posts the small blind and acts first before the flop, then last after it. Under your cards it " +
+    "says where you are, for example: You act 3rd of 4. " +
+    "| Your choices. If someone has bet, you can fold, which gives up the hand, call, which matches the bet, " +
+    "or raise, which makes the bet bigger. If nobody has bet, you can check, which means bet nothing and pass " +
+    "to the next player, or bet. The big blind has a special case: if nobody raised before the flop, the big " +
+    "blind's 20 already matches, so the big blind can check to see the flop for free, or raise. " +
+    "Bets can be any amount up to all your chips. " +
+    "| There's a round of betting before the flop and after each new card. If everyone else folds, the last " +
     "player wins the pot; otherwise the best hand wins at the end. Players who go all in can only win what they " +
-    "matched, so extra chips form side pots. Tap Hint for a suggestion and your chances. After a hand, tap What " +
+    "matched, so extra chips form side pots. Tap History to see the betting so far this hand and the betting order. Tap Hint for a suggestion and your chances. After a hand, tap What " +
     "did I do wrong, or Review my play, for a look at each of your decisions. Tap Hands for the list of poker " +
     "hands. Hold any card to see it big.";
 
@@ -560,6 +696,7 @@
     });
     $("btn-hint").addEventListener("click", hint);
     $("btn-ranks").addEventListener("click", showRanks);
+    $("btn-history").addEventListener("click", showHistory);
     $("btn-menu").addEventListener("click", () => { applySettings(); openPanel("panel-menu"); });
     $("btn-help").addEventListener("click", () => ui.showHelp(HELP));
     $("btn-new").addEventListener("click", () => openPanel("panel-confirm"));
@@ -582,7 +719,7 @@
       tell(`${$("best-hand").textContent.replace("🔊", "").trim()} | Your cards: ${list(me.hole.map(name))}.` +
         (tb.board.length ? ` | On the table: ${list(tb.board.map(name))}.` : ""));
     });
-    $("pot").addEventListener("click", () => tell(`The pot is ${fmt(H.pot(t()))}.`));
+    $("pot").addEventListener("click", showHistory);
     let wasNarrow = narrow();
     window.addEventListener("resize", () => { if (narrow() !== wasNarrow) { wasNarrow = narrow(); render(); } });
     for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", () => { stopSpeech(); closePanels(); });

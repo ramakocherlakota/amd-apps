@@ -117,6 +117,11 @@ blinds 10/20, 1,000 chips each. It's an endless table: anyone who runs out buys 
   others' betting suggested, the pot odds, and a verdict (Good / OK / Mistake) with the
   reason. It's a careful estimate, not a poker solver.
 - **Hands** lists the poker hands from best to worst with example cards.
+- **📜 History** (or tap the pot) shows the betting so far this hand, street by street,
+  blinds included, and the betting order for the current round with your place in it.
+- Seats show D, SB and BB for the dealer button and the blinds, and under your cards it says
+  where you act ("You act 3rd of 4"). How to play explains the button, the blinds and who
+  goes first. When nobody raised your big blind, the button reads "Check (see the flop)".
 - Same speech, silent mode, message toggle, hold-to-enlarge and phone layout as the other
   card games.
 

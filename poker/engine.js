@@ -178,7 +178,22 @@
     p.bet += a;
     p.total += a;
     if (p.chips === 0) p.allIn = true;
+    t.history.push({ street: "preflop", player: i, type: "blind", what, amount: a, to: p.bet, allIn: p.allIn, potBefore: 0, toCall: 0, board: [] });
     t.events.push({ type: "blind", player: i, amount: a, what });
+  }
+
+  /* Players still in the hand, in the order they act this betting round: before the
+     flop starting left of the big blind (so the blinds act last); after it, starting
+     left of the dealer button. */
+  function actingOrder(t) {
+    const n = t.players.length;
+    const start = t.street === "preflop" ? t.bbSeat : t.button;
+    const out = [];
+    for (let k = 1; k <= n; k++) {
+      const i = (start + k) % n;
+      if (inHand(t, i)) out.push(i);
+    }
+    return out;
   }
 
   const pot = (t) => t.players.reduce((s, p) => s + p.total, 0);
@@ -341,7 +356,7 @@
 
   const api = {
     pr, RANK_WORD, RANK_PLURAL, CATEGORY, evaluate, describe, bestFive, straightHigh,
-    newTable, startHand, options, act, pot, buildPots, inHand, canAct, STREETS,
+    newTable, startHand, options, act, pot, buildPots, inHand, canAct, actingOrder, STREETS,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Holdem = api;

@@ -84,12 +84,14 @@ body {
   position: absolute;
   top: -10px;
   right: -8px;
-  width: 30px;
+  min-width: 30px;
   height: 30px;
+  padding: 0 7px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 15px;
+  white-space: nowrap;
   background: var(--fg);
   color: var(--bg);
   font-size: 18px;
@@ -128,7 +130,8 @@ body {
 
 /* ---------- Message box: beside the board when there's room, else below ---------- */
 .info-row { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
-.info-row .info-btn { flex: none; }
+.info-row .info-btn { flex: 1 1 auto; }
+.info-btns { display: flex; gap: 8px; flex: none; }
 .info-row .message {
   min-height: 2.6em;
   max-height: calc(var(--board-w) * 1.38 - 46px);   /* never taller than the board row */
@@ -191,6 +194,17 @@ body {
 
 /* ---------- Hand rankings ---------- */
 .ranks-list { display: flex; flex-direction: column; gap: 12px; }
+
+/* ---------- Betting history ---------- */
+.history-list { display: flex; flex-direction: column; gap: 14px; font-size: clamp(22px, 2.8vw, 30px); }
+.history-list h3 { margin: 0 0 6px; font-size: 1.05em; }
+.hist-order, .hist-street { padding: 10px 14px; background: var(--key-bg); border: 3px solid var(--line); border-radius: 14px; }
+.hist-order ol { margin: 0; padding-left: 1.6em; }
+.hist-order li.now { font-weight: 700; }
+.history-list li.you { color: var(--good); font-weight: 700; }
+.hist-street ul { margin: 0; padding-left: 1.2em; }
+.hist-board { --card-w: 52px; display: flex; gap: 4px; margin-bottom: 8px; }
+.hist-pot { margin: 0; font-weight: 700; }
 .rank-row {
   display: flex;
   flex-wrap: wrap;
@@ -224,13 +238,14 @@ body {
   .seat-cards { order: 2; justify-content: center; --card-w: 30px; }
   .seat-cards .card.back { display: none; }
   .seat.shown .seat-cards { --card-w: 32px; }
-  .dealer { width: 24px; height: 24px; font-size: 14px; top: -8px; right: -6px; }
+  .dealer { min-width: 24px; height: 24px; padding: 0 5px; font-size: 14px; top: -8px; right: -6px; }
   .middle { flex-direction: column; flex-wrap: nowrap; gap: 6px; padding: 6px 8px 0; }
   .info-row { flex: none; width: 100%; flex-direction: row; gap: 6px; }
   .info-row .message { max-height: 4.2em; }
   .board { gap: 4px; }
   .pot { flex-direction: row; gap: 10px; align-items: baseline; font-size: 28px; padding: 4px 14px; border-width: 3px; }
   .info-row .info-btn { font-size: 15px; padding: 4px 6px; }
+  .info-btns { flex-direction: column; gap: 4px; }
   .message { font-size: 17px; padding: 6px 8px; }
   .me { gap: 10px; padding: 6px 8px; }
   .best-hand { font-size: 20px; }

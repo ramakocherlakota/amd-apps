@@ -30,7 +30,10 @@
     <div id="board" class="board" aria-label="Shared cards"></div>
     <button id="pot" class="pot" type="button"></button>
     <div class="info-row">
-      <button id="btn-info" class="hand-label info-btn" type="button"></button>
+      <div class="info-btns">
+        <button id="btn-info" class="hand-label info-btn" type="button"></button>
+        <button id="btn-history" class="hand-label info-btn" type="button">📜 History</button>
+      </div>
       <button id="message" class="message" type="button" aria-live="polite"></button>
     </div>
   </section>
@@ -83,6 +86,16 @@
         <button class="big-btn close" data-close type="button">Close</button>
       </div>
       <div id="ranks-list" class="ranks-list"></div>
+    </div>
+  </div>
+
+  <div id="panel-history" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2>Betting this hand</h2>
+        <button class="big-btn close" data-close type="button">Close</button>
+      </div>
+      <div id="history-list" class="history-list"></div>
     </div>
   </div>
 
@@ -168,7 +181,7 @@
       </div>
 
       <p id="menu-stats" class="note"></p>
-      <p class="note version">Version 2026-12-13d</p>
+      <p class="note version">Version 2026-12-13e</p>
     </div>
   </div>
 
