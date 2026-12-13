@@ -21,6 +21,7 @@
   }
 
   const DEFAULT_SETTINGS = {
+    silent: false,           // play with no speech at all
     level: "medium",
     meldsFirst: true,
     sortBy: "suit",
@@ -74,7 +75,7 @@
   let speechRun = 0;
   let currentUtterance = null;   // kept so the browser doesn't drop it before it ends
   function speak(text) {
-    if (!synth || !text) return;
+    if (!synth || !text || settings.silent) return;
     const wasBusy = synth.speaking || synth.pending;
     synth.cancel();
     const run = ++speechRun;
@@ -451,13 +452,13 @@
   function hint() {
     if (game.phase === "upcard" && game.upTurn === "you" || game.phase === "draw") {
       const c = top();
-      if (game.phase === "draw" && game.mustDraw) return speak("Draw a card from the deck. That's the only choice right now.");
+      if (game.phase === "draw" && game.mustDraw) return tell("Draw a card from the deck. That's the only choice right now.");
       const hctx = { level: "medium", stockLeft: game.deck.length, seen: game.seen, oppPicked: game.cpuPicked };
       if (G.shouldTake(game.hands.you, c, hctx)) {
         const why = G.takeReason(game.hands.you, c);
-        speak(`Take the ${name(c)}: ${why || "it lowers your deadwood enough to think about knocking"}.`);
+        tell(`Take the ${name(c)}: ${why || "it lowers your deadwood enough to think about knocking"}.`);
       } else {
-        speak(game.phase === "upcard"
+        tell(game.phase === "upcard"
           ? `Pass. The ${name(c)} doesn't fit with your cards.`
           : `Draw from the deck. The ${name(c)} doesn't fit with your cards.`);
       }
@@ -468,9 +469,9 @@
       const m = G.chooseDiscard(game.hands.you, hctx, game.justTaken);
       selected = m.discard;
       render();
-      if (m.gin) return speak(`Throw away the ${name(m.discard)} and you have gin! I've chosen it for you. Tap Gin.`);
+      if (m.gin) return tell(`Throw away the ${name(m.discard)} and you have gin! I've chosen it for you. Tap Gin.`);
       if (m.knock) {
-        return speak(`You can knock! Throw away the ${name(m.discard)} and your deadwood will be ${m.deadwood}. ` +
+        return tell(`You can knock! Throw away the ${name(m.discard)} and your deadwood will be ${m.deadwood}. ` +
           "I've chosen it for you. Tap Knock, or keep playing for gin with Discard.");
       }
       const b = G.best(game.hands.you);
@@ -482,11 +483,17 @@
         why = `It's a loose card worth ${plural(G.value(c), "point")}` +
           (near ? ", and your other near-melds are more promising. " : ", and it isn't close to a meld. ");
       }
-      speak(`Throw away the ${name(c)}. ${why}I've chosen it for you. Tap Discard if you agree.`);
+      tell(`Throw away the ${name(c)}. ${why}I've chosen it for you. Tap Discard if you agree.`);
       return;
     }
-    if (game.phase === "cpu" || (game.phase === "upcard" && game.upTurn === "cpu")) return speak("It's my turn. One moment.");
-    speak("The hand is over.");
+    if (game.phase === "cpu" || (game.phase === "upcard" && game.upTurn === "cpu")) return tell("It's my turn. One moment.");
+    tell("The hand is over.");
+  }
+
+  // Things she asked to hear: spoken normally, shown in the message box when silent.
+  function tell(text) {
+    if (settings.silent) setMessage(text.replace(/\s*\|\s*/g, " "));
+    else speak(text);
   }
 
   function handSpeech() {
@@ -558,7 +565,7 @@
       head.append(h, close);
       const again = document.createElement("button");
       again.type = "button";
-      again.className = "big-btn wide";
+      again.className = "big-btn wide speech-only";
       again.textContent = "🔊 Read it to me";
       again.addEventListener("click", () => speak(HELP));
       const text = document.createElement("div");
@@ -666,7 +673,7 @@
   function renderHand() {
     const hand = game.hands.you;
     const b = G.best(hand);
-    $("hand-label").textContent = `Your hand · Deadwood ${b.value}  🔊`;
+    $("hand-label").textContent = `Your hand · Deadwood ${b.value}` + (settings.silent ? "" : "  🔊");
     const groups = groupsFor(hand);
     // The cards she can rearrange: the loose cards (or the whole hand, without melds first).
     movable = [];
@@ -946,6 +953,7 @@
 
   // ---------- Settings ----------
   function applySettings() {
+    document.documentElement.dataset.silent = String(!!settings.silent);
     const chk = $("chk-melds");
     chk.setAttribute("aria-checked", String(!!settings.meldsFirst));
     $("sort-heading").textContent = settings.meldsFirst ? "Sort my loose cards" : "Sort my cards";
@@ -981,7 +989,11 @@
     if (key === "sortBy" || key === "meldsFirst") { game.customOrder = null; persist(); }
     applySettings();
     render();
-    if (key === "rate") speak("This is the new speaking speed.");
+    if (key === "silent") {
+      if (value) { stopSpeech(); setMessage("Playing silently. Hints will appear here."); }
+      else speak("Speech is on.");
+    }
+    else if (key === "rate") speak("This is the new speaking speed.");
     else if (key === "level") speak(`I'll play at ${value} level.`);
     else speak(btn.textContent);
   }
@@ -999,19 +1011,19 @@
 
     $("pile-deck").addEventListener("click", () => {
       if (game.phase === "draw") drawFromDeck();
-      else speak(`The deck has ${plural(game.deck.length, "card")} left.`);
+      else tell(`The deck has ${plural(game.deck.length, "card")} left.`);
     });
     $("pile-discard").addEventListener("click", () => {
       if ((game.phase === "draw" && !game.mustDraw) || (game.phase === "upcard" && game.upTurn === "you")) takeFromDiscard();
-      else speak(game.discard.length ? `The top of the discard pile is the ${name(top())}.` : "The discard pile is empty.");
+      else tell(game.discard.length ? `The top of the discard pile is the ${name(top())}.` : "The discard pile is empty.");
     });
     // Read short card labels like "J♠" as "Jack of spades" (a lone capital letter
     // would be read as "capital J").
     $("message").addEventListener("click", () => speak(game.msg.replace(/(10|[2-9AJQK])([♠♥♦♣])\uFE0E?/g,
       (m, r, su) => name(G.SUIT_SYMBOLS.indexOf(su) * 13 + G.RANK_LABELS.indexOf(r)))));
-    $("hand-label").addEventListener("click", () => speak(handSpeech()));
+    $("hand-label").addEventListener("click", () => tell(handSpeech()));
     $("btn-sort").addEventListener("click", quickSort);
-    $("btn-score").addEventListener("click", () => speak(scoreSpeech()));
+    $("btn-score").addEventListener("click", () => tell(scoreSpeech()));
     $("btn-hint").addEventListener("click", hint);
     $("btn-played").addEventListener("click", showPlayed);
     $("btn-played-hear").addEventListener("click", () => speak(playedSpeech()));

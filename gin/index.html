@@ -52,7 +52,7 @@
       <div id="result-score" class="result-score"></div>
       <div class="result-buttons">
         <button id="btn-next" class="big-btn primary" type="button">Next hand</button>
-        <button id="btn-result-hear" class="big-btn" type="button">🔊 Hear it again</button>
+        <button id="btn-result-hear" class="big-btn speech-only" type="button">🔊 Hear it again</button>
       </div>
     </div>
   </div>
@@ -63,7 +63,7 @@
         <h2>Cards played</h2>
         <button class="big-btn close" data-close type="button">Close</button>
       </div>
-      <button id="btn-played-hear" class="big-btn wide" type="button">🔊 Read them to me</button>
+      <button id="btn-played-hear" class="big-btn wide speech-only" type="button">🔊 Read them to me</button>
       <p class="note">Every card in the discard pile this hand, by suit:</p>
       <div id="played-suits" class="played-suits"></div>
       <h3>Cards I picked up from the pile</h3>
@@ -121,17 +121,22 @@
 
       <div class="setting">
         <h3>Speech</h3>
-        <div class="choices" data-setting="speakCards">
+        <div class="choices" data-setting="silent">
+          <button type="button" data-value="false">🔊 Speech on</button>
+          <button type="button" data-value="true">🔇 Play silently</button>
+        </div>
+        <p class="note">When playing silently, hints and the other things the game would say are shown in the message box instead.</p>
+        <div class="choices speech-only" data-setting="speakCards">
           <button type="button" data-value="true">Say each card I tap</button>
           <button type="button" data-value="false">Stay quiet when I tap</button>
         </div>
-        <div class="choices" data-setting="autoSpeak">
+        <div class="choices speech-only" data-setting="autoSpeak">
           <button type="button" data-value="true">Read my moves aloud</button>
           <button type="button" data-value="false">Only when asked</button>
         </div>
       </div>
 
-      <div class="setting">
+      <div class="setting speech-only">
         <h3>Speaking speed</h3>
         <div class="choices" data-setting="rate">
           <button type="button" data-value="0.7">Slow</button>
@@ -140,7 +145,7 @@
         </div>
       </div>
 
-      <div class="setting">
+      <div class="setting speech-only">
         <h3>Voice</h3>
         <select id="voice-select" class="voice-select"></select>
         <button id="btn-test-voice" class="big-btn" type="button">🔊 Test voice</button>
@@ -148,7 +153,7 @@
       </div>
 
       <p id="menu-stats" class="note"></p>
-      <p class="note version">Version 2026-11-25c</p>
+      <p class="note version">Version 2026-12-13a</p>
     </div>
   </div>
 

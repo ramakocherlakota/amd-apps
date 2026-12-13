@@ -506,3 +506,7 @@ button { cursor: pointer; }
 @media (max-width: 600px) {
   .hand-row { flex-direction: column; }
 }
+
+/* Playing silently: hide the speech-only controls. */
+:root[data-silent="true"] .speech-only { display: none !important; }
+.message { overflow-y: auto; }

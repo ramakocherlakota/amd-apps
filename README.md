@@ -119,6 +119,9 @@ Low-vision design (same themes, sizes, font and speech settings as the word game
   and selects the card for you.
 - **Played** lists the discard pile by suit and the cards the computer picked up, and can
   read them aloud (optional memory help).
+- **Play silently** (Menu → Speech) turns all speech off. Hints, the score and the
+  hand summary then appear in the message box instead, and the speech-only settings and
+  buttons are hidden.
 - **Layoffs and scoring are done automatically**, with a results screen showing both
   hands, laid-off cards and the running score.
 
