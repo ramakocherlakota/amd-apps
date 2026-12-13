@@ -22,6 +22,7 @@
 
   const DEFAULT_SETTINGS = {
     silent: false,           // play with no speech at all
+    showInfo: null,          // show the message box? null = by screen size (hidden on phones)
     level: "medium",
     meldsFirst: true,
     sortBy: "suit",
@@ -634,9 +635,57 @@
     $("message").textContent = game.msg;
   }
 
+  const narrow = () => window.innerWidth < 600;
+  const infoShown = () => (settings.showInfo === null ? !narrow() : settings.showInfo);
+
   function renderTop() {
-    $("score-text").textContent = `You ${game.scores.you} · Me ${game.scores.cpu}`;
+    $("score-text").textContent = narrow()
+      ? `You ${game.scores.you}\nMe ${game.scores.cpu}`
+      : `You ${game.scores.you} · Me ${game.scores.cpu}`;
+    const shown = infoShown();
+    document.documentElement.dataset.info = shown ? "shown" : "hidden";
+    $("btn-info").textContent = shown ? "💬 Hide messages" : "💬 What's happening?";
   }
+
+  // Read the message box aloud, with card labels like "J♠" spoken as full names.
+  function sayMessage() {
+    speak(game.msg.replace(/(10|[2-9AJQK])([♠♥♦♣])\uFE0E?/g,
+      (m, r, su) => name(G.SUIT_SYMBOLS.indexOf(su) * 13 + G.RANK_LABELS.indexOf(r))));
+  }
+
+  // ---------- Holding a card shows a big copy of it ----------
+  let zoomTimer = null;
+  function showZoom(c, el) {
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(() => {
+      let z = document.getElementById("zoom");
+      if (!z) {
+        z = document.createElement("div");
+        z.id = "zoom";
+        z.setAttribute("aria-hidden", "true");
+        document.body.appendChild(z);
+      }
+      const big = cardEl(c, "zoomed");
+      z.replaceChildren(big);
+      z.hidden = false;
+      // Above the finger if there's room, otherwise below it.
+      const r = el.getBoundingClientRect();
+      const zw = big.offsetWidth, zh = big.offsetHeight;
+      const left = Math.max(8, Math.min(window.innerWidth - zw - 8, r.left + r.width / 2 - zw / 2));
+      let top = r.top - zh - 16;
+      if (top < 8) top = Math.min(window.innerHeight - zh - 8, r.bottom + 16);
+      z.style.left = left + "px";
+      z.style.top = Math.max(8, top) + "px";
+    }, 140);
+  }
+  function hideZoom() {
+    clearTimeout(zoomTimer);
+    const z = document.getElementById("zoom");
+    if (z) z.hidden = true;
+  }
+  window.addEventListener("pointerup", hideZoom);
+  window.addEventListener("pointercancel", hideZoom);
+  window.addEventListener("scroll", hideZoom, true);
 
   function renderPiles() {
     const deck = $("pile-deck");
@@ -673,7 +722,8 @@
   function renderHand() {
     const hand = game.hands.you;
     const b = G.best(hand);
-    $("hand-label").textContent = `Your hand · Deadwood ${b.value}` + (settings.silent ? "" : "  🔊");
+    $("hand-label").textContent = (narrow() ? `Deadwood ${b.value}` : `Your hand · Deadwood ${b.value}`) +
+      (settings.silent ? "" : "  🔊");
     const groups = groupsFor(hand);
     // The cards she can rearrange: the loose cards (or the whole hand, without melds first).
     movable = [];
@@ -688,6 +738,7 @@
           if (suppressClick) { suppressClick = false; return; }
           tapCard(c);
         });
+        el.addEventListener("pointerdown", () => showZoom(c, el));
         if (movable.includes(c)) {
           el.classList.add("movable");
           el.addEventListener("pointerdown", (e) => startDrag(e, c, el));
@@ -735,6 +786,7 @@
       if (!dragging) {
         if (Math.hypot(dx, dy) < 14) return;
         dragging = true;
+        hideZoom();
         el.classList.add("dragging");
       }
       el.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -775,7 +827,8 @@
   function renderSortButton() {
     const btn = $("btn-sort");
     const next = game.customOrder ? settings.sortBy : (settings.sortBy === "rank" ? "suit" : "rank");
-    btn.textContent = `⇅ Sort by ${sortLabel(next)}`;
+    btn.textContent = narrow() ? `⇅ By ${sortLabel(next)}` : `⇅ Sort by ${sortLabel(next)}`;
+    btn.setAttribute("aria-label", `Sort by ${sortLabel(next)}`);
     btn.dataset.next = next;
   }
 
@@ -1013,14 +1066,26 @@
       if (game.phase === "draw") drawFromDeck();
       else tell(`The deck has ${plural(game.deck.length, "card")} left.`);
     });
+    $("pile-discard").addEventListener("pointerdown", () => {
+      const face = document.querySelector("#pile-discard .card");
+      if (game.discard.length && face) showZoom(top(), face);
+    });
     $("pile-discard").addEventListener("click", () => {
       if ((game.phase === "draw" && !game.mustDraw) || (game.phase === "upcard" && game.upTurn === "you")) takeFromDiscard();
       else tell(game.discard.length ? `The top of the discard pile is the ${name(top())}.` : "The discard pile is empty.");
     });
     // Read short card labels like "J♠" as "Jack of spades" (a lone capital letter
     // would be read as "capital J").
-    $("message").addEventListener("click", () => speak(game.msg.replace(/(10|[2-9AJQK])([♠♥♦♣])\uFE0E?/g,
-      (m, r, su) => name(G.SUIT_SYMBOLS.indexOf(su) * 13 + G.RANK_LABELS.indexOf(r)))));
+    $("message").addEventListener("click", sayMessage);
+    // Show or hide the message box; showing it also reads it out (if speech is on).
+    $("btn-info").addEventListener("click", () => {
+      settings.showInfo = !infoShown();
+      save("settings", settings);
+      render();
+      if (settings.showInfo) sayMessage();
+    });
+    let wasNarrow = narrow();
+    window.addEventListener("resize", () => { if (narrow() !== wasNarrow) { wasNarrow = narrow(); render(); } });
     $("hand-label").addEventListener("click", () => tell(handSpeech()));
     $("btn-sort").addEventListener("click", quickSort);
     $("btn-score").addEventListener("click", () => tell(scoreSpeech()));

@@ -136,7 +136,7 @@ button { cursor: pointer; }
 .card {
   position: relative;
   width: var(--card-w);
-  height: var(--card-h);
+  height: calc(var(--card-w) * 1.38);
   flex: none;
   display: flex;
   flex-direction: column;
@@ -214,7 +214,7 @@ button { cursor: pointer; }
 .pile.active .card { border: 6px solid var(--line); box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--line); }
 .pile .empty {
   width: var(--card-w);
-  height: var(--card-h);
+  height: calc(var(--card-w) * 1.38);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -510,3 +510,61 @@ button { cursor: pointer; }
 /* Playing silently: hide the speech-only controls. */
 :root[data-silent="true"] .speech-only { display: none !important; }
 .message { overflow-y: auto; }
+
+/* ---------- Message box toggle ---------- */
+.info-btn { font-size: clamp(18px, 2.4vw, 26px); }
+:root[data-info="hidden"] #message { display: none; }
+
+/* ---------- Holding a card: a big copy ---------- */
+#zoom {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+}
+#zoom .card.zoomed {
+  --card-w: min(52vw, 34vh, 280px);
+  border: 6px solid var(--line);
+  box-shadow: 0 0 0 6px var(--bg), 0 12px 40px rgba(0, 0, 0, 0.7);
+}
+.card { -webkit-touch-callout: none; }
+
+/* ---------- Phones ----------
+   About four cards per row instead of six, so each card is much bigger. Finished
+   melds shrink (holding one shows it big), so the loose cards she is deciding
+   about stay large and two rows of them still fit. */
+@media (max-width: 600px) {
+  :root, :root[data-size="huge"] {
+    --phone-card: min(112px, calc((100vw - 34px) / 4.25), calc((100vh - 270px) / 4.3));
+    --card-w: var(--phone-card);
+  }
+  .group.meld { --card-w: calc(var(--phone-card) * 0.62); }
+  .pile { --card-w: calc(var(--phone-card) * 0.72); }
+  .topbar { gap: 6px; padding: 8px 8px 0; }
+  .bar-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    min-height: 60px;
+    padding: 2px;
+    font-size: 17px;
+    line-height: 1.15;
+    white-space: pre-line;
+  }
+  .bar-icon { font-size: 22px; }
+  .score-btn { flex: 1 1 0; }
+  .table { gap: 10px; padding: 8px 10px 0; align-items: stretch; }
+  .piles { gap: 8px; }
+  .pile-label { font-size: 15px; }
+  .info { gap: 6px; }
+  .info .hand-label { font-size: 17px; padding: 4px 6px; min-height: 40px; }
+  .hand-row { flex-direction: column; gap: 6px; }
+  .message { font-size: 18px; padding: 6px 8px; }
+  .hand-area { padding: 4px 8px; }
+  .hand { gap: 8px 6px; }
+  .group { gap: 4px; padding: 4px; border-width: 3px; border-radius: 12px; }
+  .actions { padding: 6px 8px 10px; gap: 8px; }
+  .act { font-size: 20px; }
+  .act.arrow { min-width: 56px; }
+}

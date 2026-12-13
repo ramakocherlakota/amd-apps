@@ -119,6 +119,13 @@ Low-vision design (same themes, sizes, font and speech settings as the word game
   and selects the card for you.
 - **Played** lists the discard pile by suit and the cards the computer picked up, and can
   read them aloud (optional memory help).
+- **Hold a card to see it big**: pressing and holding any card in the hand, or the
+  discard pile, shows a large copy above the finger; letting go or starting to drag hides
+  it.
+- **On phones** the cards are laid out about four to a row instead of six, so each is much
+  bigger; finished melds are drawn smaller so the loose cards stay large. The message box
+  starts hidden there: **💬 What's happening?** shows it and reads it out (the choice is
+  remembered per device). On an iPad it is shown by default.
 - **Play silently** (Menu → Speech) turns all speech off. Hints, the score and the
   hand summary then appear in the message box instead, and the speech-only settings and
   buttons are hidden.

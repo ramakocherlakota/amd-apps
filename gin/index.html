@@ -18,9 +18,9 @@
 <body>
   <header class="topbar">
     <button id="btn-score" class="bar-btn score-btn" type="button"><span id="score-text"></span></button>
-    <button id="btn-hint" class="bar-btn" type="button"><span aria-hidden="true">💡</span> Hint</button>
-    <button id="btn-played" class="bar-btn" type="button"><span aria-hidden="true">🃏</span> Played</button>
-    <button id="btn-menu" class="bar-btn" type="button"><span aria-hidden="true">⚙</span> Menu</button>
+    <button id="btn-hint" class="bar-btn" type="button"><span class="bar-icon" aria-hidden="true">💡</span> <span>Hint</span></button>
+    <button id="btn-played" class="bar-btn" type="button"><span class="bar-icon" aria-hidden="true">🃏</span> <span>Played</span></button>
+    <button id="btn-menu" class="bar-btn" type="button"><span class="bar-icon" aria-hidden="true">⚙</span> <span>Menu</span></button>
   </header>
 
   <section class="table">
@@ -29,6 +29,7 @@
       <button id="pile-discard" class="pile" type="button" aria-label="Discard pile"></button>
     </div>
     <div class="info">
+      <button id="btn-info" class="hand-label info-btn" type="button"></button>
       <button id="message" class="message" type="button" aria-live="polite"></button>
       <div class="hand-row">
         <button id="hand-label" class="hand-label" type="button"></button>
@@ -153,7 +154,7 @@
       </div>
 
       <p id="menu-stats" class="note"></p>
-      <p class="note version">Version 2026-12-13a</p>
+      <p class="note version">Version 2026-12-13b</p>
     </div>
   </div>
 
