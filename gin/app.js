@@ -4,36 +4,13 @@
 (function () {
   "use strict";
   const G = window.Gin;
-  const VS = "︎"; // ask iOS to draw suit symbols as text, not emoji
-
-  // ---------- Storage ----------
-  const KEY = "gin.v1.";
-  function load(name, fallback) {
-    try {
-      const raw = localStorage.getItem(KEY + name);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch (e) {
-      return fallback;
-    }
-  }
-  function save(name, value) {
-    try { localStorage.setItem(KEY + name, JSON.stringify(value)); } catch (e) { /* ignore */ }
-  }
-
-  const DEFAULT_SETTINGS = {
-    silent: false,           // play with no speech at all
-    showInfo: null,          // show the message box? null = by screen size (hidden on phones)
-    level: "medium",
-    meldsFirst: true,
-    sortBy: "suit",
-    theme: "yellow",
-    size: "large",
-    speakCards: true,
-    autoSpeak: true,
-    rate: 0.85,
-    voice: "",
-  };
-  const settings = Object.assign({}, DEFAULT_SETTINGS, load("settings", {}));
+  const Cards = window.Cards;
+  const VS = Cards.VS;
+  const ui = window.CardUI.create({
+    prefix: "gin.v1.",
+    defaults: { level: "medium", meldsFirst: true, sortBy: "suit" },
+  });
+  const { settings, load, save, speak, stopSpeech, cardEl, showZoom, hideZoom, openPanel, closePanels } = ui;
   // Older versions had one "order" setting: melds / suit / rank.
   if (settings.order) {
     settings.meldsFirst = settings.order === "melds";
@@ -51,80 +28,10 @@
   const top = () => game.discard[game.discard.length - 1];
   const persist = () => save("game", game);
 
-  // ---------- Speech ----------
-  const synth = window.speechSynthesis;
-  let voices = [];
-  function loadVoices() {
-    if (!synth) return;
-    voices = synth.getVoices().filter((v) => /^en(-|_|$)/i.test(v.lang));
-    fillVoiceSelect();
-  }
-  function pickVoice() {
-    if (settings.voice) {
-      const chosen = voices.find((v) => v.voiceURI === settings.voice);
-      if (chosen) return chosen;
-    }
-    const good = (v) => /enhanced|premium/i.test(v.name + " " + v.voiceURI);
-    const us = (v) => /en[-_]US/i.test(v.lang);
-    return voices.find((v) => good(v) && us(v)) || voices.find(good) ||
-      voices.find((v) => us(v) && v.default) || voices.find(us) || voices[0] || null;
-  }
-  /* Speak text with short pauses: it's split into pieces at the end of each sentence
-     and wherever a "|" appears, and the pieces are spoken one at a time with a
-     moment of silence between them (longer at slower speaking speeds). Speaking
-     again cancels whatever is still queued. */
-  let speechRun = 0;
-  let currentUtterance = null;   // kept so the browser doesn't drop it before it ends
-  function speak(text) {
-    if (!synth || !text || settings.silent) return;
-    const wasBusy = synth.speaking || synth.pending;
-    synth.cancel();
-    const run = ++speechRun;
-    const parts = String(text).replace(/([.!?])\s+/g, "$1|").split("|")
-      .map((s) => s.trim()).filter((s) => /[a-z0-9]/i.test(s));
-    const rate = Number(settings.rate) || 0.85;
-    const pause = Math.round(320 / rate);
-    const v = pickVoice();
-    let i = 0;
-    const next = () => {
-      if (run !== speechRun || i >= parts.length) return;
-      const text = parts[i++];
-      const u = new SpeechSynthesisUtterance(text);
-      if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = "en-US"; }
-      u.rate = rate;
-      // Move on when this piece ends. Safari sometimes never reports the end, so
-      // also move on after a generous estimate of how long the piece takes.
-      let moved = false;
-      const advance = () => {
-        if (moved) return;
-        moved = true;
-        clearTimeout(watchdog);
-        if (run === speechRun && i < parts.length) setTimeout(next, pause);
-      };
-      const watchdog = setTimeout(advance, 500 + (text.length * 75) / rate);
-      u.onend = advance;
-      u.onerror = (e) => { if (e.error !== "interrupted" && e.error !== "canceled") advance(); };
-      currentUtterance = u;
-      synth.speak(u);
-    };
-    // Safari can silently drop speech started right after cancelling speech that
-    // was still going, so give it a moment in that case.
-    if (wasBusy) setTimeout(next, 120);
-    else next();
-  }
-
-  // Stop talking right away (used when a screen that is reading aloud is closed).
-  function stopSpeech() {
-    speechRun++;
-    if (synth) synth.cancel();
-  }
   const name = (c) => G.cardName(c);
   const short = (c) => G.RANK_LABELS[G.rank(c)] + G.SUIT_SYMBOLS[G.suit(c)] + VS;
-  function list(items) {
-    if (items.length <= 1) return items.join("");
-    return items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
-  }
-  function plural(n, word) { return `${n} ${word}${n === 1 ? "" : "s"}`; }
+  const list = Cards.list;
+  const plural = Cards.plural;
 
   // ---------- Game setup ----------
   function newGame() {
@@ -543,64 +450,10 @@
     "single hand, that's a shutout, and the winner's total is doubled. " +
     "Tap any card to hear it, tap Your hand to hear your melds, and tap Hint for a suggestion.";
 
-  // How to play: shown on screen in large type as well as read aloud, so the
-  // button visibly does something even when the iPad's sound is off.
-  function showHelp() {
-    let panel = document.getElementById("panel-help");
-    if (!panel) {
-      panel = document.createElement("div");
-      panel.id = "panel-help";
-      panel.className = "panel";
-      panel.hidden = true;
-      const body = document.createElement("div");
-      body.className = "panel-body";
-      const head = document.createElement("div");
-      head.className = "panel-head";
-      const h = document.createElement("h2");
-      h.textContent = "How to play";
-      const close = document.createElement("button");
-      close.type = "button";
-      close.className = "big-btn close";
-      close.textContent = "Close";
-      close.addEventListener("click", () => { stopSpeech(); openPanel("panel-menu"); });
-      head.append(h, close);
-      const again = document.createElement("button");
-      again.type = "button";
-      again.className = "big-btn wide speech-only";
-      again.textContent = "🔊 Read it to me";
-      again.addEventListener("click", () => speak(HELP));
-      const text = document.createElement("div");
-      text.className = "help-text";
-      for (const sentence of HELP.replace(/([.!?])\s+/g, "$1\n").split("\n")) {
-        const p = document.createElement("p");
-        p.textContent = sentence;
-        text.appendChild(p);
-      }
-      body.append(head, again, text);
-      panel.appendChild(body);
-      document.body.appendChild(panel);
-    }
-    openPanel("panel-help");
-    speak(HELP);
-  }
+  const showHelp = () => ui.showHelp(HELP);
 
   // ---------- Rendering ----------
   const $ = (id) => document.getElementById(id);
-
-  function cardEl(c, cls) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = `card s${G.suit(c)}` + (cls ? " " + cls : "");
-    const r = document.createElement("span");
-    r.className = "rank";
-    r.textContent = G.RANK_LABELS[G.rank(c)];
-    const s = document.createElement("span");
-    s.className = "suit";
-    s.textContent = G.SUIT_SYMBOLS[G.suit(c)] + VS;
-    b.append(r, s);
-    b.setAttribute("aria-label", name(c));
-    return b;
-  }
 
   // With "melds first", runs and sets come first in boxes and the loose cards follow,
   // sorted by suit or by number. Without it, the whole hand is sorted that way.
@@ -649,43 +502,8 @@
 
   // Read the message box aloud, with card labels like "J♠" spoken as full names.
   function sayMessage() {
-    speak(game.msg.replace(/(10|[2-9AJQK])([♠♥♦♣])\uFE0E?/g,
-      (m, r, su) => name(G.SUIT_SYMBOLS.indexOf(su) * 13 + G.RANK_LABELS.indexOf(r))));
+    speak(Cards.speakable(game.msg));
   }
-
-  // ---------- Holding a card shows a big copy of it ----------
-  let zoomTimer = null;
-  function showZoom(c, el) {
-    clearTimeout(zoomTimer);
-    zoomTimer = setTimeout(() => {
-      let z = document.getElementById("zoom");
-      if (!z) {
-        z = document.createElement("div");
-        z.id = "zoom";
-        z.setAttribute("aria-hidden", "true");
-        document.body.appendChild(z);
-      }
-      const big = cardEl(c, "zoomed");
-      z.replaceChildren(big);
-      z.hidden = false;
-      // Above the finger if there's room, otherwise below it.
-      const r = el.getBoundingClientRect();
-      const zw = big.offsetWidth, zh = big.offsetHeight;
-      const left = Math.max(8, Math.min(window.innerWidth - zw - 8, r.left + r.width / 2 - zw / 2));
-      let top = r.top - zh - 16;
-      if (top < 8) top = Math.min(window.innerHeight - zh - 8, r.bottom + 16);
-      z.style.left = left + "px";
-      z.style.top = Math.max(8, top) + "px";
-    }, 140);
-  }
-  function hideZoom() {
-    clearTimeout(zoomTimer);
-    const z = document.getElementById("zoom");
-    if (z) z.hidden = true;
-  }
-  window.addEventListener("pointerup", hideZoom);
-  window.addEventListener("pointercancel", hideZoom);
-  window.addEventListener("scroll", hideZoom, true);
 
   function renderPiles() {
     const deck = $("pile-deck");
@@ -892,15 +710,6 @@
   }
 
   // ---------- Panels ----------
-  function openPanel(id) {
-    closePanels();
-    $(id).hidden = false;
-    $(id).scrollTop = 0;
-  }
-  function closePanels() {
-    for (const p of document.querySelectorAll(".panel")) p.hidden = true;
-  }
-
   function sideEl(title, side, laidCards) {
     const wrap = document.createElement("div");
     wrap.className = "result-side";
@@ -1006,49 +815,21 @@
 
   // ---------- Settings ----------
   function applySettings() {
-    document.documentElement.dataset.silent = String(!!settings.silent);
+    ui.applySettings();
     const chk = $("chk-melds");
     chk.setAttribute("aria-checked", String(!!settings.meldsFirst));
     $("sort-heading").textContent = settings.meldsFirst ? "Sort my loose cards" : "Sort my cards";
-    const root = document.documentElement;
-    root.dataset.theme = settings.theme;
-    root.dataset.size = settings.size;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = settings.theme === "light" ? "#ffffff" : "#000000";
-    for (const group of document.querySelectorAll(".choices[data-setting]")) {
-      const cur = String(settings[group.dataset.setting]);
-      for (const b of group.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.value === cur));
-    }
     $("menu-stats").textContent = stats.games ? `Games played: ${stats.games}. You've won ${stats.won}.` : "";
   }
 
-  function fillVoiceSelect() {
-    const sel = $("voice-select");
-    const opts = [new Option("Automatic (best available)", "")];
-    for (const v of voices) opts.push(new Option(`${v.name} (${v.lang})`, v.voiceURI));
-    sel.replaceChildren(...opts);
-    sel.value = voices.some((v) => v.voiceURI === settings.voice) ? settings.voice : "";
-  }
-
-  function onChoice(e) {
-    const btn = e.target.closest("button[data-value]");
-    if (!btn) return;
-    const key = btn.parentElement.dataset.setting;
-    let value = btn.dataset.value;
-    if (value === "true" || value === "false") value = value === "true";
-    else if (typeof DEFAULT_SETTINGS[key] === "number") value = Number(value);
-    settings[key] = value;
-    save("settings", settings);
+  // A Menu choice changed (the shared code has saved it and will confirm it aloud).
+  function onSettingChange(key, value) {
     if (key === "sortBy" || key === "meldsFirst") { game.customOrder = null; persist(); }
     applySettings();
     render();
-    if (key === "silent") {
-      if (value) { stopSpeech(); setMessage("Playing silently. Hints will appear here."); }
-      else speak("Speech is on.");
-    }
-    else if (key === "rate") speak("This is the new speaking speed.");
-    else if (key === "level") speak(`I'll play at ${value} level.`);
-    else speak(btn.textContent);
+    if (key === "silent" && value) setMessage("Playing silently. Hints will appear here.");
+    if (key === "level") { speak(`I'll play at ${value} level.`); return false; }
+    return undefined;
   }
 
   // ---------- Wiring ----------
@@ -1105,7 +886,7 @@
     });
     $("btn-result-hear").addEventListener("click", () => speak(resultText().say));
     for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", () => { stopSpeech(); closePanels(); });
-    for (const g of document.querySelectorAll(".choices[data-setting]")) g.addEventListener("click", onChoice);
+    ui.wireChoices(onSettingChange);
     $("chk-melds").addEventListener("click", () => {
       settings.meldsFirst = !settings.meldsFirst;
       save("settings", settings);
@@ -1117,27 +898,12 @@
         ? "Melds first is on. Your runs and sets come first, and the loose cards follow."
         : "Melds first is off. Your whole hand is sorted together.");
     });
-    $("voice-select").addEventListener("change", (e) => {
-      settings.voice = e.target.value;
-      save("settings", settings);
-      speak("Hello! This is how I sound.");
-    });
-    $("btn-test-voice").addEventListener("click", () => speak("Hello! This is how I sound. I drew from the deck and threw away the Queen of hearts."));
+    ui.initVoices($("voice-select"), $("btn-test-voice"), "I drew from the deck and threw away the Queen of hearts.");
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && game.phase !== "over") closePanels();
     });
 
-    if (synth) {
-      loadVoices();
-      if (typeof synth.addEventListener === "function") synth.addEventListener("voiceschanged", loadVoices);
-      else synth.onvoiceschanged = loadVoices;
-    } else {
-      fillVoiceSelect();
-    }
-
-    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
-    }
+    ui.registerServiceWorker();
   }
 
   // Exposed for automated tests only.

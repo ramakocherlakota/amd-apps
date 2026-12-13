@@ -1,0 +1,401 @@
+/* Styles shared by the card games (Gin Rummy, Cribbage): themes, the
+   Atkinson Hyperlegible font, big four-color cards, buttons, panels, settings,
+   hold-to-enlarge and the phone top bar. Each game adds its own layout. */
+
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2");
+}
+
+/* ---------- Themes ----------
+   Four suit colors, so hearts and diamonds never look alike. Blue is avoided
+   because macular degeneration often weakens blue-yellow discrimination. */
+:root,
+:root[data-theme="yellow"] {
+  --bg: #000;
+  --fg: #ffe600;
+  --key-bg: #1d1d1d;
+  --line: #ffe600;
+  --soft-line: #7a7a7a;
+  --dim: #8a8a8a;
+  --card-bg: #121212;
+  --card-line: #9a9a9a;
+  --spades: #ffffff;
+  --hearts: #ff5c5c;
+  --diamonds: #ff9f1a;
+  --clubs: #3ddc84;
+  --good: #2bd46b;
+  --on-good: #000;
+}
+:root[data-theme="white"] {
+  --bg: #000;
+  --fg: #fff;
+  --key-bg: #1d1d1d;
+  --line: #fff;
+  --soft-line: #7a7a7a;
+  --dim: #8a8a8a;
+  --card-bg: #121212;
+  --card-line: #9a9a9a;
+  --spades: #ffffff;
+  --hearts: #ff5c5c;
+  --diamonds: #ff9f1a;
+  --clubs: #3ddc84;
+  --good: #2bd46b;
+  --on-good: #000;
+}
+:root[data-theme="light"] {
+  --bg: #fff;
+  --fg: #000;
+  --key-bg: #e6e6e6;
+  --line: #000;
+  --soft-line: #8c8c8c;
+  --dim: #6e6e6e;
+  --card-bg: #fff;
+  --card-line: #555;
+  --spades: #000;
+  --hearts: #c40000;
+  --diamonds: #b34700;
+  --clubs: #0b7a2f;
+  --good: #12752f;
+  --on-good: #fff;
+}
+
+
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Atkinson Hyperlegible", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  font-weight: 700;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+}
+button, select {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button { cursor: pointer; }
+
+/* ---------- Top bar ---------- */
+.topbar {
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px 0;
+}
+.bar-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 60px;
+  padding: 0 10px;
+  background: var(--key-bg);
+  border: 3px solid var(--soft-line);
+  border-radius: 14px;
+  font-size: clamp(20px, 2.8vw, 30px);
+}
+.score-btn { flex: 1.6 1 0; }
+
+/* ---------- Cards ---------- */
+.card {
+  position: relative;
+  width: var(--card-w);
+  height: calc(var(--card-w) * 1.38);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  background: var(--card-bg);
+  border: 3px solid var(--card-line);
+  border-radius: 12px;
+  line-height: 1;
+}
+.card .rank { font-size: calc(var(--card-w) * 0.52); letter-spacing: -0.04em; }
+.card .suit { font-size: calc(var(--card-w) * 0.78); line-height: 0.9; }
+/* The font's diamond is much narrower than the other suits; widen it to match. */
+.card.s2 .suit, .played-row.s2 .big-suit { display: inline-block; transform: scaleX(1.4); }
+.card.s0 { color: var(--spades); }
+.card.s1 { color: var(--hearts); }
+.card.s2 { color: var(--diamonds); }
+.card.s3 { color: var(--clubs); }
+.card.selected {
+  transform: translateY(calc(var(--card-w) * -0.12));
+  border: 6px solid var(--line);
+  box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--line);
+}
+.card.new::after {
+  content: "NEW";
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  font-size: calc(var(--card-w) * 0.15);
+  background: var(--fg);
+  color: var(--bg);
+  border-radius: 8px;
+}
+.card.small {
+  --card-w: 64px;
+  border-width: 2px;
+  border-radius: 8px;
+}
+
+/* Face-down card */
+.card.back {
+  background:
+    repeating-linear-gradient(45deg, var(--key-bg) 0 10px, transparent 10px 20px),
+    var(--card-bg);
+  border: 4px solid var(--soft-line);
+}
+
+/* ---------- Message box and label buttons ---------- */
+.info {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.message {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px 14px;
+  background: none;
+  border: 3px solid var(--soft-line);
+  border-radius: 16px;
+  font-size: clamp(22px, 3vw, 36px);
+  line-height: 1.25;
+}
+.hand-label {
+  align-self: stretch;
+  background: var(--key-bg);
+  border: 3px solid var(--soft-line);
+  border-radius: 14px;
+  padding: 6px 8px;
+  font-size: clamp(22px, 3vw, 34px);
+}
+
+/* ---------- Actions ---------- */
+.actions {
+  display: flex;
+  gap: 12px;
+  padding: 6px 16px 12px;
+}
+.act {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--act-h);
+  padding: 6px 12px;
+  font-size: clamp(22px, 3vw, 36px);
+  background: var(--key-bg);
+  border: 3px solid var(--soft-line);
+  border-radius: 16px;
+}
+.act.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.act.go { background: var(--good); color: var(--on-good); border-color: var(--good); }
+.act.info {
+  cursor: default;
+  background: none;
+  border-style: dashed;
+  font-weight: 400;
+}
+.act:not(.info):active { outline: 5px solid var(--line); outline-offset: -5px; }
+.act .suit-txt.s1 { color: var(--hearts); }
+
+/* ---------- Panels ---------- */
+.panel {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);
+}
+.panel-body {
+  max-width: 1000px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.panel-body.center {
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.panel h2 { margin: 0; font-size: clamp(32px, 5vw, 52px); }
+.panel h3 { margin: 0; font-size: clamp(26px, 3.6vw, 38px); }
+.big-title { margin: 0; font-size: clamp(40px, 7vw, 76px); line-height: 1.1; }
+.center-text { text-align: center; }
+.summary { margin: 0; font-size: clamp(26px, 3.6vw, 40px); line-height: 1.3; text-align: center; }
+
+.big-btn {
+  min-height: 80px;
+  padding: 12px 28px;
+  font-size: clamp(26px, 3.6vw, 38px);
+  background: var(--key-bg);
+  border: 4px solid var(--soft-line);
+  border-radius: 16px;
+}
+.big-btn.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.big-btn.wide { width: 100%; }
+.big-btn.close { min-width: 180px; }
+.panel-body.center .big-btn { min-width: min(100%, 420px); }
+
+.setting {
+  border-top: 3px solid var(--soft-line);
+  padding-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.choices { display: flex; flex-wrap: wrap; gap: 12px; }
+.choices button {
+  flex: 1 1 200px;
+  min-height: 76px;
+  padding: 10px 16px;
+  font-size: clamp(24px, 3.2vw, 34px);
+  background: var(--key-bg);
+  border: 4px solid var(--soft-line);
+  border-radius: 16px;
+}
+.choices button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.choices button[aria-pressed="true"]::before { content: "✓ "; }
+.voice-select {
+  min-height: 76px;
+  font-size: clamp(22px, 3vw, 32px);
+  background: var(--key-bg);
+  border: 4px solid var(--soft-line);
+  border-radius: 16px;
+  padding: 0 16px;
+  width: 100%;
+}
+.note {
+  margin: 0;
+  font-weight: 400;
+  font-size: clamp(22px, 2.8vw, 30px);
+  line-height: 1.35;
+}
+
+
+/* ---------- How to play ---------- */
+.help-text p {
+  margin: 0 0 14px;
+  font-weight: 400;
+  font-size: clamp(26px, 3.6vw, 38px);
+  line-height: 1.4;
+}
+
+/* ---------- Checkbox setting ---------- */
+.check-btn {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  min-height: 84px;
+  padding: 10px 20px;
+  font-size: clamp(24px, 3.2vw, 34px);
+  text-align: left;
+  background: var(--key-bg);
+  border: 4px solid var(--soft-line);
+  border-radius: 16px;
+}
+.check-btn .box {
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 5px solid var(--fg);
+  border-radius: 10px;
+  font-size: 1em;
+}
+.check-btn[aria-checked="true"] .box { background: var(--fg); color: var(--bg); }
+.check-btn[aria-checked="true"] .box::after { content: "✓"; font-weight: 700; }
+.sub-heading { margin-top: 8px !important; }
+
+/* Playing silently: hide the speech-only controls. */
+:root[data-silent="true"] .speech-only { display: none !important; }
+.message { overflow-y: auto; }
+
+/* ---------- Message box toggle ---------- */
+.info-btn { font-size: clamp(18px, 2.4vw, 26px); }
+:root[data-info="hidden"] #message { display: none; }
+
+/* ---------- Holding a card: a big copy ---------- */
+#zoom {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+}
+#zoom .card.zoomed {
+  --card-w: min(52vw, 34vh, 280px);
+  border: 6px solid var(--line);
+  box-shadow: 0 0 0 6px var(--bg), 0 12px 40px rgba(0, 0, 0, 0.7);
+}
+.card { -webkit-touch-callout: none; }
+
+/* ---------- Phones: icon above label in the top bar ---------- */
+@media (max-width: 600px) {
+  .topbar { gap: 6px; padding: 8px 8px 0; }
+  .bar-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    min-height: 60px;
+    padding: 2px;
+    font-size: 17px;
+    line-height: 1.15;
+    white-space: pre-line;
+  }
+  .bar-icon { font-size: 22px; }
+  .score-btn { flex: 1 1 0; }
+}

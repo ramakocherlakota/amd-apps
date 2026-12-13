@@ -1,10 +1,11 @@
 // Offline support: the app's files are saved so it works without internet.
-const CACHE = "gin-v2";
+const CACHE = "gin-v3";
 const FILES = [
   "./", "index.html", "style.css", "engine.js", "app.js", "manifest.webmanifest",
   "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png",
-  "fonts/atkinson-hyperlegible-latin-400-normal.woff2",
-  "fonts/atkinson-hyperlegible-latin-700-normal.woff2",
+  "../shared/cards.css", "../shared/cards.js", "../shared/ui.js",
+  "../shared/fonts/atkinson-hyperlegible-latin-400-normal.woff2",
+  "../shared/fonts/atkinson-hyperlegible-latin-700-normal.woff2",
 ];
 
 self.addEventListener("install", (e) => {
