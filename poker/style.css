@@ -210,6 +210,29 @@ body {
 .player-why .why-item { padding: 8px 12px; background: var(--key-bg); border: 3px solid var(--soft-line); border-radius: 12px; }
 .player-why .why-note { margin: 4px 0 0; font-size: 0.85em; }
 
+/* ---------- The math ---------- */
+.math-panel { z-index: 60; }
+.math-btn { margin-top: 10px; font-size: clamp(18px, 2.2vw, 24px); padding: 6px 14px; }
+.math-body { display: flex; flex-direction: column; gap: 12px; font-size: clamp(20px, 2.6vw, 28px); line-height: 1.35; }
+.math-body p { margin: 0; }
+.math-what { font-weight: 700; font-size: 1.1em; }
+.math-hand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.math-cards { --card-w: 52px; display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.math-cards.small { --card-w: 40px; }
+.math-hand .sep { width: 14px; }
+.math-sec { padding: 10px 14px; background: var(--key-bg); border: 3px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 8px; }
+.math-sec h3 { margin: 0; font-size: 1.05em; }
+.math-rule { font-weight: 700; }
+.math-note { font-size: 0.85em; color: var(--dim); }
+.math-table { border-collapse: collapse; width: 100%; }
+.math-table td { padding: 4px 6px; border-top: 1px solid var(--soft-line); vertical-align: top; }
+.math-table td.num { text-align: right; font-weight: 700; }
+.math-table td.ex { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.math-cards.tiny { --card-w: 30px; gap: 2px; }
+.math-table tr:first-child td { border-top: none; }
+.math-outs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.math-progress { font-weight: 700; }
+
 /* ---------- Betting history ---------- */
 .history-list { display: flex; flex-direction: column; gap: 14px; font-size: clamp(22px, 2.8vw, 30px); }
 .history-list h3 { margin: 0 0 6px; font-size: 1.05em; }

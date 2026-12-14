@@ -120,6 +120,12 @@ blinds 10/20, 1,000 chips each. It's an endless table: anyone who runs out buys 
 - After a hand, tap an opponent whose cards were shown to see their two cards big, their best
   hand, and the five cards that make it. **Why did they bet like that?** explains each of their moves this
   hand: their estimated chances, the price of a call, and whether a bet was a bluff.
+- **🔢 Show the math**, on each decision in the review and in "Why did they bet like that?",
+  counts exactly instead of estimating (`poker/math.js`): which of the opponent's possible
+  hands beat yours now (by kind, with simple rules like "any king" or "any two clubs"), your
+  outs, and your chances over every possible finish, plus the pot odds. Before the flop it
+  ranks the starting hand instead, since there are too many boards to count. The computer
+  players still use the quick simulation while playing.
 - **📜 History** (or tap the pot) shows the betting so far this hand, street by street,
   blinds included, and the betting order for the current round with your place in it.
 - Seats show D, SB and BB for the dealer button and the blinds, and under your cards it says
@@ -136,7 +142,8 @@ estimate their chances by dealing out hundreds of imaginary finishes.
 
 `poker/engine.js` has the rules (hand ranking, blinds including heads-up, minimum raises,
 all-ins, side pots, split pots); `poker/ai.js` the strategy and the review.
-`node poker/test/engine.test.js` checks the hand ranking against the exact category
+`node poker/test/math.test.js` checks the exact counts (including outs and agreement with a
+long simulation). `node poker/test/engine.test.js` checks the hand ranking against the exact category
 counts of all 2,598,960 five-card hands, seven-card hands against the best of 21,
 side pots, and 7,500 random hands for chip conservation; `node poker/test/ai.test.js`
 checks winning chances against known figures (aces vs a random hand: 85%), the review,

@@ -5,6 +5,7 @@
   "use strict";
   const H = window.Holdem;
   const AI = window.HoldemAI;
+  const MX = window.HoldemMath;
   const Cards = window.Cards;
   const ui = window.CardUI.create({ prefix: "poker.v1.", defaults: { opponents: 3, pace: "normal" } });
   const { settings, load, save, speak, stopSpeech, cardEl, showZoom, openPanel, closePanels } = ui;
@@ -541,7 +542,11 @@
       const why = document.createElement("p");
       why.className = "review-why";
       why.textContent = g.why;
-      li.append(head, cards, why);
+      const mb = mathButton(() => showMath({
+        who: ME, hole: d.snap.hole, board: d.snap.board, toCall: d.snap.toCall, pot: d.snap.pot,
+        ranges: d.snap.ranges, what: `${g.streetName}: ${g.what}`, action: d.action.type,
+      }));
+      li.append(head, cards, why, mb);
       li.addEventListener("click", () => tell(`${g.streetName}. | ${g.what}. | ${g.why}`));
       return li;
     });
@@ -684,6 +689,13 @@
       const sm = document.createElement("span");
       sm.textContent = " " + why;
       div.append(b, sm);
+      if (m.why && m.why.ranges) {
+        const boardAt = { preflop: 0, flop: 3, turn: 4, river: 5 }[m.street];
+        div.appendChild(mathButton(() => showMath({
+          who: i, hole: t().players[i].hole, board: t().board.slice(0, boardAt), toCall: m.why.toCall, pot: m.why.pot,
+          ranges: m.why.ranges, what: `${STREET_NAME[m.street]}: ${did}`, action: m.type,
+        })));
+      }
       items.push(div);
       spoken.push(`${STREET_NAME[m.street]}: ${did}. ${why}`);
     }
@@ -701,6 +713,190 @@
     $("btn-player-why").hidden = true;
     box.scrollIntoView({ block: "start", behavior: "smooth" });
     tell(spoken.join(" | ") || `${nm} only posted a blind this hand.`);
+  }
+
+  // ---------- The math: exact counts for one decision ----------
+  function mathButton(onTap) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "big-btn math-btn";
+    b.textContent = "🔢 Show the math";
+    b.addEventListener("click", (e) => { e.stopPropagation(); onTap(); });
+    return b;
+  }
+  const pc = (x) => `${Math.round(x * 100)}%`;
+  const pc1 = (x) => { const v = x * 100; return (v > 0 && v < 1 ? v.toFixed(1) : Math.round(v)) + "%"; };
+  let mathRun = 0;
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function cardRow(cards, cls) {
+    const r = el("span", cls || "math-cards");
+    cards.forEach((c) => r.appendChild(cardWithZoom(c)));
+    return r;
+  }
+  function rulesWords(rules) {
+    const parts = [];
+    for (const r of rules) {
+      if (r.kind === "ranks") {
+        const names = r.ranks.map((k) => MX.RANK_NAME[k]);
+        parts.push((names[0] === "ace" || names[0] === "8" ? "an " : "a ") + (names.length > 1 ? names.slice(0, -1).join(", ") + " or " + names[names.length - 1] : names[0]));
+      } else if (r.kind === "pairs") parts.push("any pocket pair");
+      else if (r.kind === "suit") parts.push(`any two ${MX.SUIT_WORDS[r.suit]}`);
+    }
+    return parts;
+  }
+
+  /* Opens the math panel on top of whatever is showing. info: who (seat), hole, board,
+     toCall, pot, ranges (each opponent's minimum starting-hand score), what, action. */
+  function showMath(info) {
+    const run = ++mathRun;
+    const you = info.who === ME;
+    const nm = you ? "you" : t().players[info.who].name;
+    const Nm = you ? "You" : nm;
+    const your = you ? "your" : nm + "'s";
+    const opps = info.ranges.length || 1;
+    const rangeMin = info.ranges.length ? Math.max(...info.ranges) : -99;
+    const body = $("math-body");
+    const sayIt = [];
+    const parts = [];
+    $("math-title").textContent = "The math";
+    parts.push(el("p", "math-what", info.what));
+    const cardsLine = el("div", "math-hand");
+    cardsLine.appendChild(cardRow(info.hole));
+    if (info.board.length) { cardsLine.appendChild(el("span", "sep")); cardsLine.appendChild(cardRow(info.board)); }
+    parts.push(cardsLine);
+
+    const rep = MX.report(info.hole, info.board, { toCall: info.toCall, pot: info.pot, opponents: opps, rangeMin });
+    const sec = (title) => { const d = el("section", "math-sec"); d.appendChild(el("h3", "", title)); parts.push(d); return d; };
+
+    if (rep.street === "preflop") {
+      const s1 = sec("Before the flop");
+      const line = `${Nm} ${you ? "have" : "has"} ${holeWords(info.hole).toLowerCase()}. On the Chen scale, a standard way to score starting hands, that's ${rep.start.score}: better than ${pc(rep.start.better)} of the 1,326 possible starting hands.`;
+      s1.appendChild(el("p", "", line));
+      s1.appendChild(el("p", "math-note", "Before the flop there are over 2 million ways the five shared cards can come, too many to count here, so chances before the flop are estimates."));
+      sayIt.push(line);
+    } else {
+      // Right now
+      const b = rep.now;
+      const s1 = sec(rep.street === "river" ? "Who beats " + your + " hand" : "Who beats " + your + " hand right now");
+      const intro = `${Nm} can see ${2 + info.board.length} cards, so an opponent holds one of the ${fmt(b.total)} possible pairs of the other ${52 - 2 - info.board.length}. ` +
+        `${fmt(b.beat)} of them (${pc(b.beat / b.total)}) beat ${you ? "you" : nm}${rep.street === "river" ? "" : " now"}, ${fmt(b.tie)} tie, and ${fmt(b.total - b.beat - b.tie)} are worse.`;
+      s1.appendChild(el("p", "", intro));
+      sayIt.push(intro);
+      const rw = rulesWords(b.rules);
+      if (rw.length) {
+        const r = `Holding any of these beats ${you ? "you" : nm}, whatever the other card: ${rw.join("; ")}.`;
+        s1.appendChild(el("p", "math-rule", r));
+        sayIt.push(r);
+      }
+      const cats = Object.entries(b.byCat).sort((x, y) => y[1] - x[1]);
+      if (cats.length) {
+        const tbl = el("table", "math-table");
+        for (const [cat, k] of cats) {
+          const tr = el("tr");
+          const ex = el("td", "ex");
+          for (const pair of b.examples[cat]) ex.appendChild(cardRow(pair, "math-cards tiny"));
+          tr.append(el("td", "", cat), el("td", "num", fmt(k)), ex);
+          tbl.appendChild(tr);
+        }
+        s1.appendChild(tbl);
+      }
+      if (b.fit) {
+        const f = `${MX.rangeWords(rangeMin) === "any two cards" ? "" : ""}Counting only hands that fit how ${opps > 1 ? "the others" : you ? "your opponent" : "the opponent"} bet (${MX.rangeWords(rangeMin)}): ${fmt(b.fit.beat)} of ${fmt(b.fit.total)} (${pc(b.fit.beat / b.fit.total)}) beat ${you ? "you" : nm}.`;
+        s1.appendChild(el("p", "", f));
+        sayIt.push(f);
+      }
+      // Outs
+      if (rep.outs) {
+        const o = rep.outs;
+        const s2 = sec(rep.street === "flop" ? "Cards that would help (outs)" : "River cards that would help (outs)");
+        if (!o.count) {
+          s2.appendChild(el("p", "", `No single card improves ${your} hand in a way the whole table doesn't share.`));
+        } else {
+          for (const [cat, cards] of Object.entries(o.groups)) {
+            const row = el("div", "math-outs");
+            row.appendChild(el("span", "", `${cat}: ${cards.length} card${cards.length === 1 ? "" : "s"}`));
+            row.appendChild(cardRow(cards, "math-cards small"));
+            s2.appendChild(row);
+          }
+          const chance = rep.street === "flop"
+            ? `${fmt(o.count)} outs of ${o.left} unseen cards: ${pc(o.nextCard)} on the turn, and ${pc(o.byRiver)} by the river.`
+            : `${fmt(o.count)} outs of ${o.left} unseen cards: ${pc(o.nextCard)} that the river is one of them.`;
+          s2.appendChild(el("p", "", chance));
+          sayIt.push(chance);
+        }
+        s2.appendChild(el("p", "math-note", "Outs count improvements to a better kind of hand. They don't guarantee a win; the full count below includes everything."));
+      }
+      // Exact chances
+      const s3 = sec("Every possible finish, counted");
+      const prog = el("p", "math-progress", "Counting…");
+      s3.appendChild(prog);
+      const finish = (ex) => {
+        if (run !== mathRun) return;
+        const r = MX.report(info.hole, info.board, { toCall: info.toCall, pot: info.pot, opponents: opps, rangeMin }, ex);
+        const a = ex.all;
+        const finishes = ex.runouts === 1 ? "" : ` and each of the ${fmt(ex.runouts)} ways the rest of the shared cards can come`;
+        const line = `Against one opponent, counting every hand they could hold${finishes} (${fmt(a.n)} cases): ${your} hand wins ${pc1(a.win / a.n)}, ties ${pc1(a.tie / a.n)}, loses ${pc1(a.lose / a.n)}.`;
+        prog.replaceWith(el("p", "", line));
+        sayIt.push(`${Nm} win${you ? "" : "s"} ${pc(a.win / a.n)} against one opponent holding anything.`);
+        if (ex.fit) {
+          const f = `Against hands that fit the betting: wins ${pc1(ex.fit.win / ex.fit.n)}, ties ${pc1(ex.fit.tie / ex.fit.n)}, loses ${pc1(ex.fit.lose / ex.fit.n)}.`;
+          s3.appendChild(el("p", "", f));
+          sayIt.push(f);
+        }
+        if (opps > 1) {
+          const m = `Against ${opps} opponents ${your} hand has to beat all of them: very roughly ${pc(r.vsAll)} (the one-opponent chance multiplied ${opps} times).`;
+          s3.appendChild(el("p", "", m));
+          sayIt.push(m);
+        }
+        decision(r.vsAll);
+        tell(sayIt.join(" | "));
+      };
+      const g = MX.exactSteps(info.hole, info.board, rangeMin);
+      const step = () => {
+        if (run !== mathRun) return;
+        const t0 = Date.now();
+        let r = g.next();
+        while (!r.done && Date.now() - t0 < 40) r = g.next();
+        if (r.done) finish(r.value);
+        else { prog.textContent = `Counting… ${pc(r.value)}`; setTimeout(step, 0); }
+      };
+      setTimeout(step, 30);
+    }
+
+    // The decision itself
+    const sd = sec("The decision");
+    function decision(chance) {
+      const lines = [];
+      if (info.toCall) {
+        const needLine = `Calling cost ${fmt(info.toCall)} to win a pot of ${fmt(info.pot + info.toCall)}, so it needed to win ${pc(rep.needed)} of the time to pay off (${fmt(info.toCall)} ÷ ${fmt(info.pot + info.toCall)}).`;
+        lines.push(needLine);
+        if (chance !== undefined) {
+          const ok = chance >= rep.needed;
+          lines.push(`With about ${pc(chance)}, ${ok ? "calling was worth it" : "calling cost chips in the long run"}${info.action === "fold" ? (ok ? ", so folding gave up a good price." : ", so folding was right.") : "."}`);
+        }
+      } else {
+        const even = 1 / (opps + 1);
+        lines.push(`Nothing to call. An even share against ${opps === 1 ? "one opponent" : opps + " opponents"} is ${pc(even)}. Betting for value makes sense well above that; below it, a bet is a bluff that only works if the others fold.`);
+        if (chance !== undefined) lines.push(`With about ${pc(chance)}, ${chance > even * 1.4 ? "this was a hand to bet" : chance > even * 0.8 ? "this was a middling hand: checking to see the next card is reasonable" : "this was a weak hand: check, or bluff now and then"}.`);
+      }
+      for (const l of lines) sd.appendChild(el("p", "", l));
+      sayIt.push(...lines);
+    }
+    if (rep.street === "preflop") {
+      decision(undefined);
+      sd.appendChild(el("p", "math-note", "Before the flop the exact chance can't be counted here; see the review's estimate."));
+      tell(sayIt.join(" | "));
+    }
+    body.replaceChildren(...parts);
+    const pnl = $("panel-math");
+    pnl.hidden = false;
+    pnl.scrollTop = 0;
   }
 
   // ---------- Betting history for this hand ----------
@@ -842,6 +1038,7 @@
     $("btn-hint").addEventListener("click", hint);
     $("btn-ranks").addEventListener("click", showRanks);
     $("btn-history").addEventListener("click", showHistory);
+    $("btn-math-back").addEventListener("click", () => { mathRun++; stopSpeech(); $("panel-math").hidden = true; });
     $("btn-menu").addEventListener("click", () => { applySettings(); openPanel("panel-menu"); });
     $("btn-help").addEventListener("click", () => ui.showHelp(HELP));
     $("btn-new").addEventListener("click", () => openPanel("panel-confirm"));

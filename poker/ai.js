@@ -120,7 +120,7 @@
       return Math.max(o.minRaiseTo, t.currentBet + Math.round((potNow + o.toCall) * frac / t.bb) * t.bb);
     };
     // What it was thinking, for "Why did they bet like that?"
-    const why = (kind) => ({ kind, eq: Math.max(0, Math.min(1, eq)), potOdds, n, toCall: o.toCall, pot: potNow, style: p.style });
+    const why = (kind) => ({ kind, eq: Math.max(0, Math.min(1, eq)), potOdds, n, toCall: o.toCall, pot: potNow, style: p.style, ranges: rg });
     // Strong: raise (bigger with a monster; sometimes just call to slow-play).
     if (o.canRaise && rel >= st.raise && rnd() > 0.12) {
       const frac = rel >= st.raise * 1.5 ? st.size * 1.4 : st.size;

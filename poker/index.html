@@ -75,7 +75,7 @@
       <p id="review-summary" class="summary"></p>
       <button id="btn-review-hear" class="big-btn wide speech-only" type="button">🔊 Read it to me</button>
       <ol id="review-list" class="review-list"></ol>
-      <p class="note">Chances are estimated by dealing out thousands of possible finishes, assuming each opponent holds the kinds of hands their bets suggested. It's a careful estimate, not a perfect one: close decisions can go either way.</p>
+      <p class="note">Chances are estimated by dealing out thousands of possible finishes, assuming each opponent holds the kinds of hands their bets suggested. It's a careful estimate, not a perfect one: close decisions can go either way. Tap Show the math for exact counts.</p>
     </div>
   </div>
 
@@ -191,7 +191,7 @@
       </div>
 
       <p id="menu-stats" class="note"></p>
-      <p class="note version">Version 2026-12-14c</p>
+      <p class="note version">Version 2026-12-14d</p>
     </div>
   </div>
 
@@ -203,10 +203,21 @@
     </div>
   </div>
 
+  <div id="panel-math" class="panel math-panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2 id="math-title">The math</h2>
+        <button id="btn-math-back" class="big-btn close" type="button">Back</button>
+      </div>
+      <div id="math-body" class="math-body"></div>
+    </div>
+  </div>
+
   <script src="../shared/cards.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="engine.js"></script>
   <script src="ai.js"></script>
+  <script src="math.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
