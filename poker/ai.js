@@ -28,6 +28,45 @@
     return Math.ceil(s);
   }
 
+  /* The same score, step by step, for teaching: [{ text, change, total }], plus the
+     final score. Must always agree with chen(). */
+  const RANK_SAY = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king", "ace"];
+  function chenSteps(hole) {
+    const [a, b] = hole.map(H.pr).sort((x, y) => y - x);
+    const pts = (r) => (r === 12 ? 10 : r === 11 ? 8 : r === 10 ? 7 : r === 9 ? 6 : (r + 2) / 2);
+    const steps = [];
+    let s = pts(a);
+    const how = a >= 9 ? "ace 10, king 8, queen 7, jack 6" : "half its number";
+    const halfText = (x) => (x % 1 ? `${Math.floor(x) || ""}½` : String(x));
+    steps.push({ text: `Start with the higher card: ${RANK_SAY[a] === "ace" || RANK_SAY[a] === "8" ? "an" : "a"} ${RANK_SAY[a]} is worth ${halfText(s)} (${how})`, change: s, total: s });
+    if (a === b) {
+      const doubled = s * 2;
+      steps.push({ text: `A pair: double it`, change: doubled - s, total: doubled });
+      let total = doubled;
+      if (doubled < 5) { steps.push({ text: "A pair always scores at least 5", change: 5 - doubled, total: 5 }); total = 5; }
+      if (Math.ceil(total) !== total) { steps.push({ text: "Round up", change: Math.ceil(total) - total, total: Math.ceil(total) }); total = Math.ceil(total); }
+      return { steps, score: total };
+    }
+    const suited = Cards.suit(hole[0]) === Cards.suit(hole[1]);
+    s += suited ? 2 : 0;
+    steps.push({ text: suited ? "Same suit: add 2" : "Different suits: add nothing", change: suited ? 2 : 0, total: s });
+    const gap = a - b - 1;
+    const minus = gap <= 0 ? 0 : gap === 1 ? 1 : gap === 2 ? 2 : gap === 3 ? 4 : 5;
+    s -= minus;
+    const between = [];
+    for (let r = a - 1; r > b; r--) between.push(RANK_SAY[r]);
+    const gapText = gap <= 0 ? "No gap between them (they're in a row): take off nothing"
+      : `Gap of ${gap} between them (${between.length <= 4 ? between.join(", ") : between.slice(0, 3).join(", ") + "…"}): take off ${minus}` +
+        (gap >= 4 ? " (a gap of 4 or more always takes off 5)" : "");
+    steps.push({ text: gapText, change: -minus, total: s });
+    if (gap <= 1 && a < 10) {
+      s += 1;
+      steps.push({ text: "Both below a queen with a gap of 0 or 1 (good for straights): add 1", change: 1, total: s });
+    }
+    if (Math.ceil(s) !== s) steps.push({ text: "Round up", change: Math.ceil(s) - s, total: Math.ceil(s) });
+    return { steps, score: Math.ceil(s) };
+  }
+
   // ---------- Winning chances ----------
   /* Share of the pot this hand wins on average against `ranges.length` opponents.
      ranges[k] is the weakest Chen score opponent k is assumed to have (from their
@@ -213,7 +252,7 @@
     return `${Cards.plural(mistakes, "decision")} to look at again.`;
   }
 
-  const api = { chen, equity, ranges, STYLES, decide, snapshot, review, summary };
+  const api = { chen, chenSteps, equity, ranges, STYLES, decide, snapshot, review, summary };
   if (isNode) module.exports = api;
   else root.HoldemAI = api;
 })(this);

@@ -22,6 +22,22 @@ t("starting-hand scores (Chen formula)", () => {
   assert.equal(AI.chen(cs("7S 2D")), -1);
 });
 
+t("the step-by-step Chen score always matches the score", () => {
+  let worst = 99, best = -99;
+  for (let x = 0; x < 52; x++) for (let y = x + 1; y < 52; y++) {
+    const st = AI.chenSteps([x, y]);
+    assert.equal(st.score, AI.chen([x, y]), `cards ${x} ${y}`);
+    assert.equal(st.steps[st.steps.length - 1].total, st.score);
+    worst = Math.min(worst, st.score); best = Math.max(best, st.score);
+  }
+  assert.equal(worst, -1);
+  assert.equal(best, 20);
+  // Examples from the published method: K-Q suited 10 (8 + 2), J-10 suited 9, 5-5 = 5.
+  assert.equal(AI.chen(cs("KS QS")), 10);
+  assert.equal(AI.chen(cs("JS 10S")), 9);
+  assert.equal(AI.chen(cs("5S 5D")), 5);
+});
+
 t("winning chances match known figures", () => {
   // Against one random hand: aces about 85%, AK suited about 67%, 7-2 offsuit about 35%.
   near(AI.equity(cs("AS AD"), [], [-99], 20000, rnd), 0.852, 0.02, "aces vs random");

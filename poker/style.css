@@ -132,7 +132,7 @@ body {
 /* ---------- Message box: beside the board when there's room, else below ---------- */
 .info-row { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
 .info-row .info-btn { flex: 1 1 auto; }
-.info-btns { display: flex; gap: 8px; flex: none; }
+.info-btns { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
 .info-row .message {
   min-height: 2.6em;
   max-height: calc(var(--board-w) * 1.38 - 46px);   /* never taller than the board row */
@@ -210,6 +210,28 @@ body {
 .player-why .why-item { padding: 8px 12px; background: var(--key-bg); border: 3px solid var(--soft-line); border-radius: 12px; }
 .player-why .why-note { margin: 4px 0 0; font-size: 0.85em; }
 
+/* ---------- Chen score practice ---------- */
+.chen-whose, .chen-ask { margin: 0 0 8px; font-size: clamp(22px, 2.8vw, 30px); }
+.chen-cards { --card-w: min(130px, 30vw); display: flex; gap: 12px; margin-bottom: 14px; }
+.chen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.chen-num { font-size: clamp(24px, 3vw, 32px); padding: 8px 0; min-width: 0; }
+.chen-num:disabled { opacity: 0.45; }
+.chen-num.answer { opacity: 1; background: var(--good); color: var(--on-good); border-color: var(--good); }
+.chen-num.wrong { opacity: 1; background: var(--hearts); color: #000; border-color: var(--hearts); }
+.chen-result { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; font-size: clamp(20px, 2.6vw, 28px); }
+.chen-result p { margin: 0; }
+.chen-verdict { font-size: 1.2em; font-weight: 700; }
+.chen-verdict.right { color: var(--good); }
+.chen-verdict.wrong { color: var(--hearts); }
+.chen-steps { border-collapse: collapse; width: 100%; }
+.chen-steps td { padding: 6px; border-top: 1px solid var(--soft-line); vertical-align: top; }
+.chen-steps td.num { text-align: right; white-space: nowrap; font-weight: 700; }
+.chen-steps td.total { min-width: 2.5em; }
+.chen-more { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.chen-rules { font-size: clamp(20px, 2.6vw, 28px); line-height: 1.4; }
+.chen-rules li { margin-bottom: 6px; }
+.chen-rules a { color: inherit; text-decoration: underline; }
+
 /* ---------- The math ---------- */
 .math-panel { z-index: 60; }
 .math-btn { display: block; margin-top: 10px; font-size: clamp(18px, 2.2vw, 24px); padding: 6px 14px; }
@@ -284,12 +306,19 @@ body {
   .board { gap: 4px; }
   .pot { flex-direction: row; gap: 10px; align-items: baseline; font-size: 28px; padding: 4px 14px; border-width: 3px; }
   .info-row .info-btn { font-size: 15px; padding: 4px 6px; }
-  .info-btns { flex-direction: column; gap: 4px; }
+  .info-row { flex-direction: column; }
+  .info-btns { flex-direction: row; gap: 6px; }
+  .info-btns .info-btn { flex: 1 1 0; white-space: nowrap; }
   .pot .pot-bet { font-size: 17px; font-weight: 700; }
   .message { font-size: 17px; padding: 6px 8px; }
   .me { gap: 10px; padding: 6px 8px; }
   .best-hand { font-size: 20px; }
   .me-status { font-size: 16px; }
+  .not-phone { display: none; }
+  /* The message box takes room when it's showing: make your cards a little smaller. */
+  :root[data-info="shown"] .hole { --card-w: min(124px, calc((100vh - 480px) / 1.4)); }
+  .chen-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .chen-num { font-size: 22px; padding: 6px 0; }
   .actions { padding: 6px 8px 10px; gap: 8px; }
   .act { font-size: 19px; padding: 4px 6px; }
   .raise-tune .tune { min-width: 80px; }

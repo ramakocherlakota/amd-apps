@@ -33,6 +33,7 @@
       <div class="info-btns">
         <button id="btn-info" class="hand-label info-btn" type="button"></button>
         <button id="btn-history" class="hand-label info-btn" type="button">📜 History</button>
+        <button id="btn-chen" class="hand-label info-btn" type="button">🎯 Chen<span class="not-phone"> score</span></button>
       </div>
       <button id="message" class="message" type="button" aria-live="polite"></button>
     </div>
@@ -191,7 +192,7 @@
       </div>
 
       <p id="menu-stats" class="note"></p>
-      <p class="note version">Version 2026-12-14e</p>
+      <p class="note version">Version 2026-12-14f</p>
     </div>
   </div>
 
@@ -200,6 +201,37 @@
       <p class="big-title">Start a new table? Everyone's chips go back to 1,000.</p>
       <button id="btn-confirm-yes" class="big-btn primary" type="button">Yes, new table</button>
       <button class="big-btn" data-close type="button">No, keep playing</button>
+    </div>
+  </div>
+
+  <div id="panel-chen" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2>Chen score practice</h2>
+        <button class="big-btn close" data-close type="button">Close</button>
+      </div>
+      <p id="chen-whose" class="chen-whose"></p>
+      <div id="chen-cards" class="chen-cards"></div>
+      <p id="chen-ask" class="chen-ask">What's the Chen score of these two cards? Tap your answer.</p>
+      <div id="chen-grid" class="chen-grid"></div>
+      <div id="chen-result" class="chen-result" hidden></div>
+      <div class="chen-more">
+        <button id="btn-chen-another" class="big-btn" type="button">Try another hand</button>
+        <button id="btn-chen-mine" class="big-btn" type="button" hidden>Back to my cards</button>
+        <button id="btn-chen-rules" class="big-btn" type="button">How the score works</button>
+      </div>
+      <div id="chen-rules" class="chen-rules" hidden>
+        <ol>
+          <li>Start with your higher card: ace 10, king 8, queen 7, jack 6, and any other card half its number (a 9 is 4½, a 2 is 1).</li>
+          <li>A pair: double it. A pair always scores at least 5.</li>
+          <li>Same suit: add 2.</li>
+          <li>Take off points for a gap between the cards: no gap 0, a gap of 1 card takes off 1, 2 cards 2, 3 cards 4, 4 or more 5.</li>
+          <li>If both cards are below a queen and the gap is 0 or 1, add 1, since they can make straights.</li>
+          <li>Round any half up.</li>
+        </ol>
+        <p>Scores run from −1 (7-2, different suits) to 20 (two aces). Bill Chen, a professional player and mathematician, made it up as a quick way to rank starting hands. <a href="https://www.thepokerbank.com/strategy/basic/starting-hand-selection/chen-formula/" target="_blank" rel="noopener">More about the Chen formula</a>.</p>
+      </div>
+      <p id="chen-tally" class="note"></p>
     </div>
   </div>
 

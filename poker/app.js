@@ -234,7 +234,7 @@
     $("chips-text").textContent = narrow() ? `You\n${fmt(me.chips)}` : `Your chips: ${fmt(me.chips)}`;
     const shown = infoShown();
     document.documentElement.dataset.info = shown ? "shown" : "hidden";
-    $("btn-info").textContent = shown ? "💬 Hide" : "💬 What's happening?";
+    $("btn-info").textContent = shown ? "💬 Hide" : narrow() ? "💬 Info" : "💬 What's happening?";
   }
 
   function lastWords(p) {
@@ -715,6 +715,78 @@
     tell(spoken.join(" | ") || `${nm} only posted a blind this hand.`);
   }
 
+  // ---------- Chen score practice ----------
+  const chenStats = Object.assign({ tries: 0, right: 0, streak: 0 }, load("chen", {}));
+  let chenHole = null, chenMine = true;
+
+  function showChen(practice) {
+    const me = t().players[ME];
+    chenMine = !practice && me.hole.length === 2;
+    if (chenMine) chenHole = me.hole.slice();
+    else {
+      chenHole = Cards.shuffled().slice(0, 2);
+    }
+    $("chen-whose").textContent = chenMine ? "Your cards this hand:" : "A practice hand:";
+    $("chen-cards").replaceChildren(...chenHole.map((c) => cardWithZoom(c)));
+    const grid = [];
+    for (let v = -1; v <= 20; v++) {
+      const b = el("button", "big-btn chen-num", v < 0 ? "−" + -v : String(v));
+      b.type = "button";
+      b.addEventListener("click", () => checkChen(v));
+      grid.push(b);
+    }
+    $("chen-grid").replaceChildren(...grid);
+    $("chen-grid").hidden = false;
+    $("chen-ask").hidden = false;
+    $("chen-result").hidden = true;
+    $("btn-chen-mine").hidden = chenMine || me.hole.length !== 2;
+    showChenTally();
+    if (!$("panel-chen").hidden) $("panel-chen").scrollTop = 0;
+    else openPanel("panel-chen");
+    tell(`${chenMine ? "Your cards" : "Practice hand"}: ${list(chenHole.map(name))}. | What's the Chen score? Tap a number.`);
+  }
+
+  function showChenTally() {
+    $("chen-tally").textContent = chenStats.tries
+      ? `So far: ${chenStats.right} right out of ${chenStats.tries}${chenStats.streak > 1 ? `, ${chenStats.streak} in a row` : ""}.`
+      : "";
+  }
+
+  function checkChen(guess) {
+    const { steps, score } = AI.chenSteps(chenHole);
+    const right = guess === score;
+    chenStats.tries++;
+    if (right) { chenStats.right++; chenStats.streak++; } else chenStats.streak = 0;
+    save("chen", chenStats);
+    for (const b of document.querySelectorAll("#chen-grid .chen-num")) {
+      const v = Number(b.textContent.replace("−", "-"));
+      b.classList.toggle("answer", v === score);
+      b.classList.toggle("wrong", v === guess && !right);
+      b.disabled = true;
+    }
+    const box = $("chen-result");
+    const head = el("p", "chen-verdict " + (right ? "right" : "wrong"),
+      right ? `✓ Right! ${holeWords(chenHole)} scores ${half(score)}.` : `✗ Not quite: you said ${half(guess)}, but it's ${half(score)}.`);
+    const tbl = el("table", "chen-steps");
+    for (const st of steps) {
+      const tr = el("tr");
+      const ch = st.change === 0 ? "0" : (st.change > 0 ? "+" : "−") + half(Math.abs(st.change));
+      tr.append(el("td", "", st.text), el("td", "num", steps[0] === st ? "" : ch), el("td", "num total", half(st.total)));
+      tbl.appendChild(tr);
+    }
+    const rank = MX.startingRank(chenHole);
+    const where = el("p", "", rank.better < 0.01 ? `${half(score)} is the lowest score there is: one of the weakest starting hands.`
+      : `A score of ${half(score)} is better than ${pc(rank.better)} of the 1,326 possible starting hands.`);
+    box.replaceChildren(head, tbl, where);
+    box.hidden = false;
+    showChenTally();
+    box.scrollIntoView({ block: "start", behavior: "smooth" });
+    tell(`${right ? "Right!" : `Not quite. You said ${speakHalf(guess)}, but it's ${speakHalf(score)}.`} | ` +
+      steps.map((st) => `${st.text.replace(/(\d)½/g, "$1 and a half").replace(/½/g, "a half")}: ${speakHalf(st.total)}`).join(". | ") + ".");
+  }
+  const half = (x) => (x < 0 ? "−" : "") + (Math.abs(x) % 1 ? (Math.floor(Math.abs(x)) || "") + "½" : String(Math.abs(x)));
+  const speakHalf = (x) => (x < 0 ? "minus " : "") + (Math.abs(x) % 1 ? `${Math.floor(Math.abs(x))} and a half` : String(Math.abs(x)));
+
   // ---------- The math: exact counts for one decision ----------
   function mathButton(onTap) {
     const b = document.createElement("button");
@@ -1014,7 +1086,7 @@
     "The pot shows the bet to match. " +
     "| There's a round of betting before the flop and after each new card. If everyone else folds, the last " +
     "player wins the pot; otherwise the best hand wins at the end. Players who go all in can only win what they " +
-    "matched, so extra chips form side pots. Tap History to see the betting so far this hand and the betting order. Tap Hint for a suggestion and your chances. After a hand, tap What " +
+    "matched, so extra chips form side pots. Tap Chen score to practice scoring starting hands. Tap History to see the betting so far this hand and the betting order. Tap Hint for a suggestion and your chances. After a hand, tap What " +
     "did I do wrong, or Review my play, for a look at each of your decisions. Tap Hands for the list of poker " +
     "hands. Hold any card to see it big.";
 
@@ -1047,6 +1119,15 @@
     $("btn-hint").addEventListener("click", hint);
     $("btn-ranks").addEventListener("click", showRanks);
     $("btn-history").addEventListener("click", showHistory);
+    $("btn-chen").addEventListener("click", () => showChen(false));
+    $("btn-chen-another").addEventListener("click", () => showChen(true));
+    $("btn-chen-mine").addEventListener("click", () => showChen(false));
+    $("btn-chen-rules").addEventListener("click", () => {
+      const r = $("chen-rules");
+      r.hidden = !r.hidden;
+      $("btn-chen-rules").textContent = r.hidden ? "How the score works" : "Hide how it works";
+      if (!r.hidden) { r.scrollIntoView({ block: "start", behavior: "smooth" }); tell(r.innerText.replace(/More about the Chen formula\./, "")); }
+    });
     $("btn-math-back").addEventListener("click", () => { mathRun++; stopSpeech(); $("panel-math").hidden = true; });
     $("btn-menu").addEventListener("click", () => { applySettings(); openPanel("panel-menu"); });
     $("btn-help").addEventListener("click", () => ui.showHelp(HELP));
