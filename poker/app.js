@@ -727,6 +727,7 @@
   const pc = (x) => `${Math.round(x * 100)}%`;
   const pc1 = (x) => { const v = x * 100; return (v > 0 && v < 1 ? v.toFixed(1) : Math.round(v)) + "%"; };
   let mathRun = 0;
+  const CHEN_URL = "https://www.thepokerbank.com/strategy/basic/starting-hand-selection/chen-formula/";
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -777,7 +778,15 @@
     if (rep.street === "preflop") {
       const s1 = sec("Before the flop");
       const line = `${Nm} ${you ? "have" : "has"} ${holeWords(info.hole).toLowerCase()}. On the Chen scale, a standard way to score starting hands, that's ${rep.start.score}: better than ${pc(rep.start.better)} of the 1,326 possible starting hands.`;
-      s1.appendChild(el("p", "", line));
+      // Same sentence on screen, with "Chen scale" linked to an explanation of it.
+      const para = el("p");
+      const [before, after] = line.split("Chen scale");
+      const link = el("a", "", "Chen scale");
+      link.href = CHEN_URL;
+      link.target = "_blank";
+      link.rel = "noopener";
+      para.append(before, link, after);
+      s1.appendChild(para);
       s1.appendChild(el("p", "math-note", "Before the flop there are over 2 million ways the five shared cards can come, too many to count here, so chances before the flop are estimates."));
       sayIt.push(line);
     } else {
