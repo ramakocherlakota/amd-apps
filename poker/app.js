@@ -62,6 +62,7 @@
     H.startHand(t());
     const me = t().players[ME];
     game.decisions = [];
+    game.aiLog = [];
     game.startChips = me.chips + me.total;          // before the blinds
     afterMove();
   }
@@ -78,7 +79,11 @@
   function aiAct() {
     const i = t().toAct;
     if (i === ME || i < 0 || t().street === "done") return;
-    H.act(t(), i, AI.decide(t(), i));
+    const d = AI.decide(t(), i);
+    const street = t().street;
+    H.act(t(), i, d);
+    const rec = t().history[t().history.length - 1];
+    (game.aiLog = game.aiLog || []).push({ player: i, street, type: rec.type, to: rec.to, amount: rec.amount, allIn: rec.allIn, why: d.why });
     afterMove();
   }
 
@@ -610,10 +615,92 @@
     const res = document.createElement("p");
     res.className = "player-result";
     res.textContent = won ? `${p.name} won ${fmt(won)}.` : `${p.name} lost this hand.`;
-    $("player-body").replaceChildren(big, line, lbl, five, res);
+    const whyBtn = document.createElement("button");
+    whyBtn.type = "button";
+    whyBtn.id = "btn-player-why";
+    whyBtn.className = "big-btn";
+    whyBtn.textContent = `Why did ${p.name} bet like that?`;
+    whyBtn.addEventListener("click", () => explainPlayer(i));
+    const whyBox = document.createElement("div");
+    whyBox.id = "player-why";
+    whyBox.className = "player-why";
+    whyBox.hidden = true;
+    $("player-body").replaceChildren(big, line, lbl, five, res, whyBtn, whyBox);
     openPanel("panel-player");
     tell(`${p.name} has the ${list(p.hole.map(name))}. | Best hand: ${desc.toLowerCase()}, | using ${list(best.five.map(name))}. | ` +
       (won ? `${p.name} won ${fmt(won)}.` : `${p.name} lost this hand.`));
+  }
+
+  // Why a computer player made each move this hand, in plain words.
+  function explainMove(m) {
+    const p = t().players[m.player];
+    const nm = p.name;
+    const w = m.why || {};
+    const pc = (x) => `${Math.round(x * 100)}%`;
+    const against = `against ${w.n === 1 ? "one other player" : w.n + " other players"}`;
+    const even = w.n ? pc(1 / (w.n + 1)) : "";
+    const chance = w.eq !== undefined ? `${nm} figured about ${pc(w.eq)} to win ${against}` : "";
+    const did = actionWords(m.player, m.type, m.amount, m.to, m.allIn).replace(/\.$/, "");
+    let why;
+    switch (w.kind) {
+      case "value": why = `${chance}, well above an even share (${even}), so ${nm} bet to make the others pay to keep playing.`; break;
+      case "value-big": why = `${chance}. That's a very strong hand, so ${nm} bet big.`; break;
+      case "value-short": why = `${chance}, a strong hand, and had few chips left compared with the pot, so ${nm} put them all in.`; break;
+      case "bluff": why = `A bluff. ${chance}, which is weak, so checking would probably lose. ${nm} ${STYLE_BLUFF[w.style] || "bet"}, hoping everyone would fold.`; break;
+      case "slowplay": why = `${chance}, a strong hand, but checked to look weak and let others bet (slow-playing).`; break;
+      case "check-medium": why = `${chance}: a middling hand. Good enough to hope to win at the end, not good enough to bet.`; break;
+      case "check-weak": why = `${chance}: a weak hand, and ${nm} chose not to bluff this time.`; break;
+      case "check-only": why = `Nobody could bet any more (someone was all in), so ${nm} checked.`; break;
+      case "call-odds": why = `${chance}. Calling ${fmt(w.toCall)} to win a pot of ${fmt(w.pot + w.toCall)} needed only ${pc(w.potOdds)}, so the call was worth it.`; break;
+      case "call-cheap": why = `${chance}, about an average hand, and it only cost ${fmt(w.toCall)}, so ${nm} called.`; break;
+      case "fold": why = `${chance}, but calling ${fmt(w.toCall)} needed ${pc(w.potOdds)}, so ${nm} gave up.`; break;
+      default: why = "";
+    }
+    return { did, why };
+  }
+  const STYLE_BLUFF = {
+    bluffer: "likes to bluff, so bet anyway", wild: "bets big and bet anyway", loose: "bet anyway",
+    solid: "bet anyway now and then", careful: "rarely bluffs but did here",
+  };
+  function explainPlayer(i) {
+    const moves = (game.aiLog || []).filter((m) => m.player === i && m.type !== "blind");
+    const box = $("player-why");
+    const nm = t().players[i].name;
+    const items = [];
+    const spoken = [];
+    let lastSt = "";
+    for (const m of moves) {
+      if (m.street !== lastSt) {
+        const h = document.createElement("h3");
+        h.textContent = STREET_NAME[m.street];
+        items.push(h);
+        lastSt = m.street;
+      }
+      const { did, why } = explainMove(m);
+      const div = document.createElement("div");
+      div.className = "why-item";
+      const b = document.createElement("strong");
+      b.textContent = did + ".";
+      const sm = document.createElement("span");
+      sm.textContent = " " + why;
+      div.append(b, sm);
+      items.push(div);
+      spoken.push(`${STREET_NAME[m.street]}: ${did}. ${why}`);
+    }
+    if (!moves.length) {
+      const d = document.createElement("p");
+      d.textContent = `${nm} only posted a blind this hand.`;
+      items.push(d);
+    }
+    const note = document.createElement("p");
+    note.className = "why-note";
+    note.textContent = `${nm} could only see their own cards and the shared ones, and guessed what the others held from how they bet.`;
+    items.push(note);
+    box.replaceChildren(...items);
+    box.hidden = false;
+    $("btn-player-why").hidden = true;
+    box.scrollIntoView({ block: "start", behavior: "smooth" });
+    tell(spoken.join(" | ") || `${nm} only posted a blind this hand.`);
   }
 
   // ---------- Betting history for this hand ----------

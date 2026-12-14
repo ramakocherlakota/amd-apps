@@ -119,25 +119,34 @@
       if (t.street === "preflop") return Math.max(o.minRaiseTo, t.currentBet * 3);
       return Math.max(o.minRaiseTo, t.currentBet + Math.round((potNow + o.toCall) * frac / t.bb) * t.bb);
     };
+    // What it was thinking, for "Why did they bet like that?"
+    const why = (kind) => ({ kind, eq: Math.max(0, Math.min(1, eq)), potOdds, n, toCall: o.toCall, pot: potNow, style: p.style });
     // Strong: raise (bigger with a monster; sometimes just call to slow-play).
     if (o.canRaise && rel >= st.raise && rnd() > 0.12) {
       const frac = rel >= st.raise * 1.5 ? st.size * 1.4 : st.size;
       let to = sizeTo(frac);
-      if (p.chips + p.bet - to < potNow * 0.5) to = o.maxRaiseTo;   // short: just go all in
-      return { type: "raise", to: Math.min(to, o.maxRaiseTo) };
+      const short = p.chips + p.bet - to < potNow * 0.5;
+      if (short) to = o.maxRaiseTo;   // short: just go all in
+      return { type: "raise", to: Math.min(to, o.maxRaiseTo), why: why(short ? "value-short" : rel >= st.raise * 1.5 ? "value-big" : "value") };
     }
     if (o.canCheck) {
-      // Nothing to call: sometimes bet as a bluff, more often with fewer opponents.
-      if (o.canRaise && rnd() < st.bluff / Math.max(1, n - 0.5) * (t.street === "river" ? 1.3 : 1)) {
-        return { type: "raise", to: Math.min(sizeTo(st.size), o.maxRaiseTo) };
+      // Nothing to call: sometimes bet as a bluff, more often with fewer opponents. Only with
+      // a weak hand (a medium one may win anyway, so it checks), and never risking all its
+      // chips on a bluff unless it has little left compared with the pot.
+      const bluffTo = Math.min(sizeTo(st.size), o.maxRaiseTo);
+      const wholeStack = bluffTo >= o.maxRaiseTo && p.chips > potNow;
+      if (o.canRaise && rel < 0.75 && !wholeStack &&
+          rnd() < st.bluff / Math.max(1, n - 0.5) * (t.street === "river" ? 1.3 : 1)) {
+        return { type: "raise", to: bluffTo, why: why("bluff") };
       }
-      return { type: "check" };
+      if (o.canRaise && rel < 0.75) return { type: "check", why: why("check-weak") };
+      return { type: "check", why: why(!o.canRaise ? "check-only" : rel >= st.raise ? "slowplay" : "check-medium") };
     }
     // Facing a bet: call when the chances beat the price.
-    if (eq >= potOdds + st.call) return { type: "call" };
+    if (eq >= potOdds + st.call) return { type: "call", why: why("call-odds") };
     // A cheap call with a decent hand.
-    if (o.toCall <= t.bb && rel > 0.8) return { type: "call" };
-    return { type: "fold" };
+    if (o.toCall <= t.bb && rel > 0.8) return { type: "call", why: why("call-cheap") };
+    return { type: "fold", why: why("fold") };
   }
 
   // ---------- Reviewing your decisions ----------
