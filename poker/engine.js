@@ -182,7 +182,7 @@
     t.events.push({ type: "blind", player: i, amount: a, what });
   }
 
-  /* Players still in the hand, in the order they act this betting round: before the
+  /* Players in this betting round (still in, or folded during it), in the order they act: before the
      flop starting left of the big blind (so the blinds act last); after it, starting
      left of the dealer button. */
   function actingOrder(t) {
@@ -191,7 +191,8 @@
     const out = [];
     for (let k = 1; k <= n; k++) {
       const i = (start + k) % n;
-      if (inHand(t, i)) out.push(i);
+      // Players who fold during this round keep their place, so your place doesn't shift.
+      if (inHand(t, i) || t.history.some((h) => h.player === i && h.type === "fold" && h.street === t.street)) out.push(i);
     }
     return out;
   }

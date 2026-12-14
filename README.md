@@ -124,6 +124,8 @@ blinds 10/20, 1,000 chips each. It's an endless table: anyone who runs out buys 
 - Seats show D, SB and BB for the dealer button and the blinds, and under your cards it says
   where you act ("You act 3rd of 4"). How to play explains the button, the blinds and who
   goes first. When nobody raised your big blind, the button reads "Check (see the flop)".
+  Your own D/SB/BB badge sits on your cards. The pot shows the bet to match, and How to play
+  explains that a call matches the biggest bet, not the whole pot.
 - Same speech, silent mode, message toggle, hold-to-enlarge and phone layout as the other
   card games.
 

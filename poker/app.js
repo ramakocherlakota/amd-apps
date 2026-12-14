@@ -103,8 +103,11 @@
         prompt = " Your turn. Nobody has bet: check to bet nothing, or bet.";
         promptSay = " | Your turn. Nobody has bet. | You can check, which means bet nothing, or you can bet.";
       } else {
-        prompt = ` Your turn: ${fmt(o.toCall)} to call.`;
-        promptSay = ` | Your turn. ${o.toCall} to call.`;
+        const mine = tb.players[ME].bet;
+        prompt = mine ? ` Your turn: the bet is ${fmt(tb.currentBet)} and you have ${fmt(mine)} in, so ${fmt(o.toCall)} more to call.`
+          : ` Your turn: ${fmt(o.toCall)} to call.`;
+        promptSay = mine ? ` | Your turn. The bet is ${tb.currentBet}, and you already have ${mine} in, | so it's ${o.toCall} more to call.`
+          : ` | Your turn. ${o.toCall} to call.`;
       }
     }
     setMessage((told.show + prompt).trim());
@@ -356,6 +359,12 @@
     const sm = document.createElement("small");
     sm.textContent = "Pot";
     $("pot").append(sm, document.createTextNode(fmt(H.pot(tb))));
+    if (tb.street !== "done" && tb.currentBet > 0) {
+      const bet = document.createElement("small");
+      bet.className = "pot-bet";
+      bet.textContent = `Bet to match: ${fmt(tb.currentBet)}`;
+      $("pot").appendChild(bet);
+    }
   }
 
   function renderMe() {
@@ -363,13 +372,18 @@
     const me = tb.players[ME];
     const best = myBestFive();
     $("hole").replaceChildren(...me.hole.map((c) => cardWithZoom(c, best.has(c) ? "best" : "")));
+    const myTags = posTags(tb, ME);
+    if (myTags.length) {
+      const d = document.createElement("span"); d.className = "dealer"; d.textContent = myTags.join(" ");
+      d.setAttribute("aria-label", "You have " + posWords(tb, ME));
+      $("hole").appendChild(d);
+    }
     const words = me.folded ? "You folded this hand." : (tb.board.length >= 3 ? "Your best hand: " : "You have: ") + bestHandWords();
     $("best-hand").textContent = words + (settings.silent ? "" : "  🔊");
     const bits = [`Chips ${fmt(me.chips)}`];
     if (tb.street === "done" && tb.result && tb.result.winnings[ME]) bits.unshift(`You won ${fmt(tb.result.winnings[ME])}!`);
     if (me.bet) bits.push(`bet ${fmt(me.bet)}`);
-    const tags = posTags(tb, ME);
-    if (tags.length) bits.push(tags.join(" "));
+    if (myTags.length) bits.push("You're " + posWords(tb, ME).replace("the dealer button", "the dealer"));
     const ord = myOrder(tb);
     if (ord) bits.push(`You act ${ORD_SHORT[ord.place]} of ${ord.of}`);
     $("me-status").textContent = bits.join(" · ");
@@ -627,7 +641,7 @@
       order.forEach((i) => {
         const li = document.createElement("li");
         li.textContent = (i === ME ? "You" : who(i)) + (posTags(tb, i).length ? ` (${posTags(tb, i).join(" ")})` : "") +
-          (tb.toAct === i ? (i === ME ? " ← your turn" : " ← to act") : "");
+          (tb.players[i].folded ? " (folded)" : tb.toAct === i ? (i === ME ? " ← your turn" : " ← to act") : "");
         if (i === ME) li.classList.add("you");
         if (tb.toAct === i) li.classList.add("now");
         ol.appendChild(li);
@@ -689,6 +703,7 @@
     "Five shared cards are dealt face up in the middle: three at once (the flop), then one (the turn), " +
     "then one more (the river). Your hand is the best five cards from your two and the five shared ones. " +
     "| How a hand starts. One player has the dealer button, marked D. It moves one seat to the left each hand. " +
+    "Your own D, SB or BB badge sits on your cards. " +
     "The player to the left of the dealer posts the small blind, 10 chips, marked SB. The next player posts " +
     "the big blind, 20 chips, marked BB. Blinds are forced bets, so there's always something to win. " +
     "| Who goes first. Before the flop, the player to the left of the big blind acts first, and the betting goes " +
@@ -701,6 +716,10 @@
     "to the next player, or bet. The big blind has a special case: if nobody raised before the flop, the big " +
     "blind's 20 already matches, so the big blind can check to see the flop for free, or raise. " +
     "Bets can be any amount up to all your chips. " +
+    "| What a call costs. Calling means matching the biggest bet so far this round, not the whole pot. " +
+    "For example, the blinds put 10 and 20 in, so the pot is 30, but the bet to match is 20, so the next player " +
+    "calls 20. The small blind already has 10 in, so it costs them 10 more. The big blind's 20 already matches. " +
+    "The pot shows the bet to match. " +
     "| There's a round of betting before the flop and after each new card. If everyone else folds, the last " +
     "player wins the pot; otherwise the best hand wins at the end. Players who go all in can only win what they " +
     "matched, so extra chips form side pots. Tap History to see the betting so far this hand and the betting order. Tap Hint for a suggestion and your chances. After a hand, tap What " +

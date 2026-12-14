@@ -127,6 +127,7 @@ body {
   line-height: 1.05;
 }
 .pot small { font-size: 0.42em; font-weight: 400; }
+.pot .pot-bet { font-size: max(0.4em, 18px); font-weight: 700; }
 
 /* ---------- Message box: beside the board when there's room, else below ---------- */
 .info-row { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
@@ -149,7 +150,8 @@ body {
   padding: 10px 16px;
   min-height: 0;
 }
-.hole { --card-w: var(--hole-w); display: flex; gap: 10px; flex: none; }
+.hole { --card-w: var(--hole-w); display: flex; gap: 10px; flex: none; position: relative; }
+.hole .dealer { top: -12px; right: -10px; min-width: 40px; height: 36px; border-radius: 18px; font-size: 22px; padding: 0 10px; z-index: 2; }
 .me-info { min-width: 0; display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
 .best-hand {
   text-align: left;
@@ -254,6 +256,7 @@ body {
   .pot { flex-direction: row; gap: 10px; align-items: baseline; font-size: 28px; padding: 4px 14px; border-width: 3px; }
   .info-row .info-btn { font-size: 15px; padding: 4px 6px; }
   .info-btns { flex-direction: column; gap: 4px; }
+  .pot .pot-bet { font-size: 17px; font-weight: 700; }
   .message { font-size: 17px; padding: 6px 8px; }
   .me { gap: 10px; padding: 6px 8px; }
   .best-hand { font-size: 20px; }
