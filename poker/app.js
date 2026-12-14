@@ -313,9 +313,15 @@
         const d = document.createElement("span"); d.className = "dealer"; d.textContent = tags.join(" "); d.setAttribute("aria-label", posWords(tb, i));
         seat.appendChild(d);
       }
-      seat.addEventListener("click", () => tell(`${p.name}, ${sty.textContent}. | ${fmt(p.chips)} chips. | ` +
-        (p.folded ? "Folded this hand." : p.allIn ? "All in." : lastWords(p) ? lastWords(p) + "." : "Hasn't acted yet.") +
-        (tags.length ? ` | Has ${posWords(tb, i)}.` : "")));
+      seat.addEventListener("click", () => {
+        if (shownSet.has(i)) { showPlayer(i); return; }
+        let state;
+        if (done) state = p.folded ? "Folded this hand, so their cards stay hidden."
+          : tb.result && tb.result.winnings[i] ? `Won ${fmt(tb.result.winnings[i])} without having to show their cards.`
+          : "Their cards weren't shown.";
+        else state = p.folded ? "Folded this hand." : p.allIn ? "All in." : lastWords(p) ? lastWords(p) + "." : "Hasn't acted yet.";
+        tell(`${p.name}, ${sty.textContent}. | ${fmt(p.chips)} chips. | ${state}` + (tags.length ? ` | Has ${posWords(tb, i)}.` : ""));
+      });
       return seat;
     }).filter(Boolean);
     $("seats").replaceChildren(...els);
@@ -561,6 +567,36 @@
     }));
     openPanel("panel-ranks");
     say("Poker hands, from best to worst. Tap any one to hear it.");
+  }
+
+  // ---------- A player's shown cards, big, after the hand ----------
+  function showPlayer(i) {
+    const tb = t();
+    const p = tb.players[i];
+    const best = H.bestFive(p.hole.concat(tb.board));
+    const desc = H.describe(best.ev);
+    const won = tb.result.winnings[i] || 0;
+    $("player-title").textContent = `${p.name}'s cards`;
+    const big = document.createElement("div");
+    big.className = "player-hole";
+    p.hole.forEach((c) => big.appendChild(cardWithZoom(c)));
+    const line = document.createElement("p");
+    line.className = "player-best";
+    line.textContent = `Best hand: ${desc}`;
+    const five = document.createElement("div");
+    five.className = "player-five";
+    const lbl = document.createElement("p");
+    lbl.className = "player-five-label";
+    lbl.textContent = "The five cards that make it (theirs are outlined):";
+    best.five.sort((x, y) => H.pr(y) - H.pr(x));
+    best.five.forEach((c) => five.appendChild(cardWithZoom(c, p.hole.includes(c) ? "best" : "")));
+    const res = document.createElement("p");
+    res.className = "player-result";
+    res.textContent = won ? `${p.name} won ${fmt(won)}.` : `${p.name} lost this hand.`;
+    $("player-body").replaceChildren(big, line, lbl, five, res);
+    openPanel("panel-player");
+    tell(`${p.name} has the ${list(p.hole.map(name))}. | Best hand: ${desc.toLowerCase()}, | using ${list(best.five.map(name))}. | ` +
+      (won ? `${p.name} won ${fmt(won)}.` : `${p.name} lost this hand.`));
   }
 
   // ---------- Betting history for this hand ----------

@@ -117,6 +117,8 @@ blinds 10/20, 1,000 chips each. It's an endless table: anyone who runs out buys 
   others' betting suggested, the pot odds, and a verdict (Good / OK / Mistake) with the
   reason. It's a careful estimate, not a poker solver.
 - **Hands** lists the poker hands from best to worst with example cards.
+- After a hand, tap an opponent whose cards were shown to see their two cards big, their best
+  hand, and the five cards that make it.
 - **📜 History** (or tap the pot) shows the betting so far this hand, street by street,
   blinds included, and the betting order for the current round with your place in it.
 - Seats show D, SB and BB for the dealer button and the blinds, and under your cards it says
