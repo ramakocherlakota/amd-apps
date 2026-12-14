@@ -588,7 +588,10 @@
     const lbl = document.createElement("p");
     lbl.className = "player-five-label";
     lbl.textContent = "The five cards that make it (theirs are outlined):";
-    best.five.sort((x, y) => H.pr(y) - H.pr(x));
+    // Matching cards first (the pair, the trips...), then high to low.
+    const cnt = {};
+    for (const c of best.five) cnt[H.pr(c)] = (cnt[H.pr(c)] || 0) + 1;
+    best.five.sort((x, y) => cnt[H.pr(y)] - cnt[H.pr(x)] || H.pr(y) - H.pr(x));
     best.five.forEach((c) => five.appendChild(cardWithZoom(c, p.hole.includes(c) ? "best" : "")));
     const res = document.createElement("p");
     res.className = "player-result";
