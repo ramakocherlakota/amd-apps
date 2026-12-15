@@ -1,6 +1,10 @@
 /* No-limit Texas Hold'em against computer players, built for low vision.
-   Rules are in engine.js, strategy and the hand review in ai.js, shared pieces
-   (speech, cards, panels, settings) in ../shared. Progress is kept in localStorage. */
+   This file is the screen only. It never touches the real game: a table
+   (table-local.js, offline against the computer) runs the game and sends "frames",
+   { view, events }, where the view is only what your seat may see (view.js). Frames
+   are played back one move at a time. Rules are in engine.js, the computer players
+   and the hand review in ai.js, exact counts in math.js, shared pieces (speech,
+   cards, panels, settings) in ../shared. Progress is kept in localStorage. */
 (function () {
   "use strict";
   const H = window.Holdem;
@@ -10,26 +14,29 @@
   const ui = window.CardUI.create({ prefix: "poker.v1.", defaults: { opponents: 3, pace: "normal" } });
   const { settings, load, save, speak, stopSpeech, cardEl, showZoom, openPanel, closePanels } = ui;
 
-  const ME = 0;
+  let ME = 0;                      // your seat: comes with each view
   const OPPONENTS = [
     { name: "Rose", style: "careful" }, { name: "Hank", style: "bluffer" }, { name: "Mae", style: "solid" },
     { name: "Ozzie", style: "wild" }, { name: "Lou", style: "loose" },
   ];
   const PACE = { slow: 2300, normal: 1400, fast: 700 };
   const stats = Object.assign({ hands: 0, won: 0, net: 0 }, load("stats", {}));
-  let game = load("game", null);   // { t: engine table, msg, decisions, startChips }
-  let aiTimer = null;
+  /* What the screen keeps: shown (the view on screen now), queue (frames still to play),
+     msg, decisions (your moves this hand, for the review), startChips, lastNet... */
+  let game = null;
+  let table = null;
+  let playTimer = null;
   let speechUntil = 0;             // roughly when the current announcement finishes
   let raiseTo = 0;
 
   const $ = (id) => document.getElementById(id);
-  const t = () => game.t;
+  const t = () => game.shown;
   const name = Cards.cardName;
   const short = Cards.shortName;
   const list = Cards.list;
   const plural = Cards.plural;
   const fmt = (n) => n.toLocaleString("en-US");
-  const persist = () => save("game", game);
+  const persist = () => save("screen", game);
   const who = (i) => (i === ME ? "You" : t().players[i].name);
   const narrow = () => window.innerWidth < 600;
   const infoShown = () => (settings.showInfo === null ? !narrow() : settings.showInfo);
@@ -49,55 +56,68 @@
 
   // ---------- The flow of a hand ----------
   function newTable() {
-    clearTimeout(aiTimer);
-    const n = Number(settings.opponents) || 3;
-    const table = H.newTable([{ name: "You", style: null }].concat(OPPONENTS.slice(0, n)));
-    game = { t: table, msg: "", decisions: [], startChips: table.stack };
+    stopPlayback();
+    game.queue = [];
     closePanels();
-    nextHand();
+    table.newGame({ opponents: Number(settings.opponents) || 3 });
   }
 
   function nextHand() {
-    clearTimeout(aiTimer);
+    if (game.queue.length || t().street !== "done") return;
     closePanels();
-    H.startHand(t());
-    const me = t().players[ME];
-    game.decisions = [];
-    game.aiLog = [];
-    game.startChips = me.chips + me.total;          // before the blinds
-    afterMove();
+    table.nextHand();
   }
 
+  let pendingSnap = null;          // what you knew when you acted, for the review
   function heroAct(action) {
-    if (t().toAct !== ME || t().street === "done") return;
-    const snap = AI.snapshot(t(), ME);
-    H.act(t(), ME, action);
-    const rec = t().history[t().history.length - 1];
-    game.decisions.push({ snap, action: { type: rec.type, to: rec.to, amount: rec.amount, allIn: rec.allIn } });
-    afterMove();
+    if (game.queue.length || t().toAct !== ME || t().street === "done") return;
+    pendingSnap = AI.snapshot(t(), ME);
+    table.act(action);
   }
 
-  function aiAct() {
-    const i = t().toAct;
-    if (i === ME || i < 0 || t().street === "done") return;
-    const d = AI.decide(t(), i);
-    const street = t().street;
-    H.act(t(), i, d);
-    const rec = t().history[t().history.length - 1];
-    (game.aiLog = game.aiLog || []).push({ player: i, street, type: rec.type, to: rec.to, amount: rec.amount, allIn: rec.allIn, why: d.why });
-    afterMove();
+  // ---------- Playing frames back, one move at a time ----------
+  let playDelay = null;            // tests can make the others play instantly
+  function onFrames(frames) {
+    if (!frames.length) return;
+    game.queue.push(...frames);
+    persist();
+    if (!playTimer) playNext();
+  }
+  function playNext() {
+    playTimer = null;
+    const f = game.queue.shift();
+    if (!f) return;
+    showFrame(f);
+    if (game.queue.length) {
+      const wait = Math.max(PACE[settings.pace] || 1400, speechUntil - Date.now() + 250);
+      playTimer = setTimeout(playNext, playDelay === null ? wait : playDelay);
+    }
+  }
+  function stopPlayback() {
+    clearTimeout(playTimer);
+    playTimer = null;
   }
 
-  function scheduleAI() {
-    clearTimeout(aiTimer);
-    const wait = Math.max(PACE[settings.pace] || 1400, speechUntil - Date.now() + 250);
-    aiTimer = setTimeout(aiAct, aiDelay === null ? wait : aiDelay);
+  // Put one frame on screen: remember your moves, say what happened, prompt you.
+  function showFrame(f) {
+    game.shown = f.view;
+    ME = f.view.me;
+    for (const e of f.events) {
+      if (e.type === "hand") {
+        const me = f.view.players[ME];
+        game.decisions = [];
+        game.startChips = me.chips + me.total;      // before the blinds
+      } else if (e.type === "action" && e.player === ME && pendingSnap) {
+        game.decisions.push({ snap: pendingSnap, action: { type: e.action, to: e.to, amount: e.amount, allIn: e.allIn } });
+        pendingSnap = null;
+      }
+    }
+    afterMove(f.events);
   }
-  let aiDelay = null;             // tests can make the others play instantly
 
-  // After anyone moves: say what happened, then carry on.
-  function afterMove() {
-    const told = narrate(t().events.splice(0));
+  // After anyone moves: say what happened, and prompt you if it's your turn.
+  function afterMove(events) {
+    const told = narrate(events);
     let prompt = "", promptSay = "";
     const tb = t();
     if (tb.street !== "done" && tb.toAct === ME) {
@@ -121,7 +141,6 @@
     persist();
     render();
     say(told.say + promptSay);
-    if (tb.street !== "done" && tb.toAct !== ME) scheduleAI();
   }
 
   function handOver() {
@@ -409,12 +428,12 @@
   function renderActions() {
     const tb = t();
     const a = [];
-    if (tb.street === "done") {
+    if (tb.street === "done" && !game.queue.length) {
       a.push(actButton("Next hand", "primary", nextHand));
       if (game.decisions.length) {
         a.push(actButton(game.lastNet < 0 ? "What did I do wrong?" : "Review my play", "", showReview));
       }
-    } else if (tb.toAct === ME) {
+    } else if (tb.toAct === ME && tb.street !== "done") {
       const o = H.options(tb, ME);
       const me = tb.players[ME];
       if (!o.canCheck) a.push(actButton("Fold", "", () => heroAct({ type: "fold" })));
@@ -426,8 +445,10 @@
         a.push(actButton(allIn ? `Call ${fmt(o.toCall)} (all in)` : `Call ${fmt(o.toCall)}`, "primary", () => heroAct({ type: "call" })));
       }
       if (o.canRaise) a.push(actButton(tb.currentBet === 0 ? "Bet…" : "Raise…", "go", openRaise));
-    } else {
+    } else if (tb.toAct >= 0 && tb.street !== "done") {
       a.push(actButton(`${who(tb.toAct)} is thinking…`, "info", null));
+    } else {
+      a.push(actButton("One moment…", "info", null));
     }
     $("actions").replaceChildren(...a);
   }
@@ -668,7 +689,7 @@
     solid: "bet anyway now and then", careful: "rarely bluffs but did here",
   };
   function explainPlayer(i) {
-    const moves = (game.aiLog || []).filter((m) => m.player === i && m.type !== "blind");
+    const moves = (t().reasons || []).filter((m) => m.player === i && m.type !== "blind");
     const box = $("player-why");
     const nm = t().players[i].name;
     const items = [];
@@ -1106,10 +1127,25 @@
   // ---------- Wiring ----------
   function init() {
     applySettings();
-    if (!game || !game.t || !game.t.players) newTable();
+    const makeTable = () => window.LocalTable.create({ load, save, opponents: OPPONENTS, onFrames });
+    table = makeTable();
+    game = load("screen", null);
+    // An earlier version kept the whole game with the screen's state: move it to the table.
+    const old = load("game", null);
+    if (!table.hasGame() && old && old.t && old.t.players) {
+      save("table", { t: old.t, aiLog: old.aiLog || [] });
+      table = makeTable();
+      game = { msg: old.msg || "", decisions: old.decisions || [], startChips: old.startChips, lastNet: old.lastNet, counted: old.counted };
+    }
+    if (old) save("game", null);
+    game = Object.assign({ shown: null, queue: [], msg: "", decisions: [], startChips: 0 }, game || {});
+    if (!table.hasGame()) newTable();
     else {
+      // Nothing left to play back: the screen shows the table as it is now.
+      if (!game.queue.length || !game.shown) game.shown = table.current();
+      ME = game.shown.me;
       render();
-      if (t().street !== "done" && t().toAct !== ME) scheduleAI();
+      if (game.queue.length) playTimer = setTimeout(playNext, 400);
     }
     $("btn-chips").addEventListener("click", () => {
       const tb = t();
@@ -1162,8 +1198,9 @@
 
   // Exposed for automated tests only.
   window.__poker = {
-    get game() { return game; },
-    setAiDelay(ms) { aiDelay = ms; },
+    // "t" is the view on screen (what your seat can see), never the real game.
+    get game() { return Object.assign({ t: game.shown }, game); },
+    setAiDelay(ms) { playDelay = ms; },
     render() { render(); },
   };
 

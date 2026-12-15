@@ -254,7 +254,8 @@
     p.last = { type, amount, to: p.bet };
     const rec = { street: t.street, player: i, type, amount, to: p.bet, allIn: p.allIn, potBefore, toCall: o.toCall, board: t.board.slice() };
     t.history.push(rec);
-    t.events.push(Object.assign({ type: "action" }, rec, { action: type }));
+    // The record's own "type" is the move (fold, call...); the event's type is "action".
+    t.events.push(Object.assign({}, rec, { type: "action", action: type }));
     advance(t, i);
   }
 

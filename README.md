@@ -146,6 +146,16 @@ estimate their chances by dealing out hundreds of imaginary finishes.
 
 `poker/engine.js` has the rules (hand ranking, blinds including heads-up, minimum raises,
 all-ins, side pots, split pots); `poker/ai.js` the strategy and the review.
+
+The screen (`poker/app.js`) never touches the real game. A *table* runs the game and sends
+*frames*, `{ view, events }`, one per move; `poker/view.js` makes the view, which is only
+what your seat may see (no deck, other players' cards only once shown, the computer
+players' reasoning only for players who showed). The screen plays frames back at a
+comfortable pace. `poker/table-local.js` is the offline table: the engine and the
+computer players in the browser, saved in localStorage. A table on a server, for games
+with friends, will send the same frames. `node poker/test/view.test.js` checks that views
+give nothing away, including a "swap test": two games that differ only in hidden cards
+must look identical to your seat, move for move, until those cards are shown.
 `node poker/test/math.test.js` checks the exact counts (including outs and agreement with a
 long simulation). `node poker/test/engine.test.js` checks the hand ranking against the exact category
 counts of all 2,598,960 five-card hands, seven-card hands against the best of 21,
