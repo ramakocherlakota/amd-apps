@@ -57,6 +57,7 @@
   // ---------- The flow of a hand ----------
   function newTable() {
     stopPlayback();
+    hideOutcome();
     game.queue = [];
     closePanels();
     table.newGame({ opponents: Number(settings.opponents) || 3 });
@@ -64,6 +65,7 @@
 
   function nextHand() {
     if (game.queue.length || t().street !== "done") return;
+    hideOutcome();
     closePanels();
     table.nextHand();
   }
@@ -138,10 +140,73 @@
     }
     setMessage((told.show + prompt).trim());
     if (tb.street === "done") handOver();
-    persist();
     render();
+    // The result, big, once per hand.
+    if (tb.street === "done" && tb.result && game.outcomeFor !== tb.handNo) {
+      game.outcomeFor = tb.handNo;
+      showOutcome();
+    }
+    persist();
     say(told.say + promptSay);
   }
+
+  // ---------- The result of a hand, in a big box ----------
+  function outcomeParts() {
+    const tb = t();
+    const res = tb.result;
+    const main = res.pots[0];
+    // Winning means taking a real pot, not just getting back a bet nobody could call.
+    const iWon = res.pots.some((pt) => pt.winners.includes(ME) && (pt.eligible.length > 1 || res.uncontested));
+    const mainWinners = main.winners;
+    let head;
+    if (mainWinners.includes(ME)) head = mainWinners.length > 1 ? `You split the pot with ${list(mainWinners.filter((w) => w !== ME).map(who))}` : "You win!";
+    else head = mainWinners.length > 1 ? `${list(mainWinners.map(who))} split the pot` : `${who(mainWinners[0])} wins`;
+    const w = mainWinners.includes(ME) ? ME : mainWinners[0];
+    let hand = "", five = null, hole = [];
+    if (res.uncontested) hand = w === ME ? "Everyone else folded." : `Everyone else folded${tb.players[ME].folded ? ", you included" : ""}.`;
+    else {
+      const p = tb.players[w];
+      const best = H.bestFive(p.hole.concat(tb.board));
+      hand = (w === ME ? "Your hand: " : `${who(w)}'s hand: `) + H.describe(best.ev);
+      const cnt = {};
+      for (const c of best.five) cnt[H.pr(c)] = (cnt[H.pr(c)] || 0) + 1;
+      five = best.five.sort((x, y) => cnt[H.pr(y)] - cnt[H.pr(x)] || H.pr(y) - H.pr(x));
+      hole = p.hole;
+    }
+    // Side pots, when there were any.
+    const pots = res.pots.length > 1 ? res.pots.map((pt, k) => {
+      const ws = pt.winners;
+      // A bet nobody could match just goes back: it isn't really a pot.
+      if (k > 0 && pt.eligible.length === 1) return `${fmt(pt.amount)} back to ${ws[0] === ME ? "you" : who(ws[0])}: nobody could call it`;
+      const how = !res.uncontested && res.evals[ws[0]] ? ` (${H.describe(res.evals[ws[0]]).toLowerCase()})` : "";
+      return `${k === 0 ? "Main pot" : "Side pot"} ${fmt(pt.amount)}: ${list(ws.map(who))}${how}`;
+    }) : [];
+    const net = game.lastNet || 0;
+    const chips = net > 0 ? `You gained ${fmt(net)} chips.` : net < 0 ? `You lost ${fmt(-net)} chips.` : "You broke even.";
+    const whose = w === ME ? "your own two cards" : `${who(w)}'s own two cards`;
+    const caption = five ? `Outlined: ${five.filter((c) => hole.includes(c)).length === 2 ? whose : five.some((c) => hole.includes(c)) ? whose.replace("two cards", "card") : "none; the shared cards make the hand"}` : "";
+    return { head, hand, five, hole, pots, chips, iWon, net, caption };
+  }
+
+  function showOutcome() {
+    const o = outcomeParts();
+    const box = $("outcome");
+    box.className = "outcome " + (o.iWon ? "won" : o.net < 0 ? "lost" : "even");
+    $("outcome-head").textContent = (o.iWon ? "🏆 " : "") + o.head;
+    $("outcome-hand").textContent = o.hand;
+    $("outcome-cards").replaceChildren(...(o.five || []).map((c) => cardWithZoom(c, o.hole.includes(c) ? "best" : "")));
+    $("outcome-cards").hidden = !o.five;
+    $("outcome-caption").textContent = o.caption;
+    $("outcome-caption").hidden = !o.caption;
+    $("outcome-pots").replaceChildren(...o.pots.map((x) => el("li", "", x)));
+    $("outcome-pots").hidden = !o.pots.length;
+    $("outcome-chips").textContent = o.chips;
+    const review = $("btn-outcome-review");
+    review.hidden = !game.decisions.length;
+    review.textContent = o.net < 0 ? "What did I do wrong?" : "Review my play";
+    box.hidden = false;
+  }
+  function hideOutcome() { $("outcome").hidden = true; }
 
   function handOver() {
     const tb = t();
@@ -1107,7 +1172,7 @@
     "The pot shows the bet to match. " +
     "| There's a round of betting before the flop and after each new card. If everyone else folds, the last " +
     "player wins the pot; otherwise the best hand wins at the end. Players who go all in can only win what they " +
-    "matched, so extra chips form side pots. Tap Chen score to practice scoring starting hands. Tap History to see the betting so far this hand and the betting order. Tap Hint for a suggestion and your chances. After a hand, tap What " +
+    "matched, so extra chips form side pots. When a hand ends, a big box shows who won, with what hand, and how many chips you gained or lost; tap OK to look at the table, or the box's title to hear it again. Tap Chen score to practice scoring starting hands. Tap History to see the betting so far this hand and the betting order. Tap Hint for a suggestion and your chances. After a hand, tap What " +
     "did I do wrong, or Review my play, for a look at each of your decisions. Tap Hands for the list of poker " +
     "hands. Hold any card to see it big.";
 
@@ -1155,6 +1220,10 @@
     $("btn-hint").addEventListener("click", hint);
     $("btn-ranks").addEventListener("click", showRanks);
     $("btn-history").addEventListener("click", showHistory);
+    $("btn-outcome-next").addEventListener("click", nextHand);
+    $("btn-outcome-review").addEventListener("click", () => { hideOutcome(); showReview(); });
+    $("btn-outcome-ok").addEventListener("click", hideOutcome);
+    $("outcome-head").addEventListener("click", () => { const o = outcomeParts(); tell(`${o.head}. | ${o.hand} | ${o.pots.join(". | ")}${o.pots.length ? ". | " : ""}${o.chips}`); });
     $("btn-chen").addEventListener("click", () => showChen(false));
     $("btn-chen-another").addEventListener("click", () => showChen(true));
     $("btn-chen-mine").addEventListener("click", () => showChen(false));

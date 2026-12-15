@@ -49,6 +49,20 @@
 
   <nav id="actions" class="actions"></nav>
 
+  <div id="outcome" class="outcome" role="dialog" aria-live="assertive" aria-label="How the hand ended" hidden>
+    <button id="outcome-head" class="outcome-head" type="button"></button>
+    <p id="outcome-hand" class="outcome-hand"></p>
+    <div id="outcome-cards" class="outcome-cards"></div>
+    <p id="outcome-caption" class="outcome-caption"></p>
+    <ul id="outcome-pots" class="outcome-pots"></ul>
+    <p id="outcome-chips" class="outcome-chips"></p>
+    <div class="outcome-btns">
+      <button id="btn-outcome-next" class="big-btn primary" type="button">Next hand</button>
+      <button id="btn-outcome-review" class="big-btn" type="button">Review my play</button>
+      <button id="btn-outcome-ok" class="big-btn" type="button">OK, show the table</button>
+    </div>
+  </div>
+
   <!-- Full-screen panels -->
   <div id="panel-raise" class="panel" hidden>
     <div class="panel-body">
@@ -192,7 +206,7 @@
       </div>
 
       <p id="menu-stats" class="note"></p>
-      <p class="note version">Version 2026-12-15a</p>
+      <p class="note version">Version 2026-12-15b</p>
     </div>
   </div>
 

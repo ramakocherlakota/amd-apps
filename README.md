@@ -116,6 +116,9 @@ blinds 10/20, 1,000 chips each. It's an endless table: anyone who runs out buys 
   each of your decisions: your chances at that point against the kinds of hands the
   others' betting suggested, the pot odds, and a verdict (Good / OK / Mistake) with the
   reason. It's a careful estimate, not a poker solver.
+- At the end of each hand a big box shows the result: who won ("🏆 You win!" or "Hank wins"),
+  the winning hand with its five cards (the winner's own outlined), any side pots, and how many
+  chips you gained or lost, with Next hand, the review, and OK to look at the table.
 - **Hands** lists the poker hands from best to worst with example cards.
 - **🎯 Chen score** is practice for the Chen formula, a quick way to score starting hands:
   tap what you think your two cards score (−1 to 20) and it says whether you're right, with

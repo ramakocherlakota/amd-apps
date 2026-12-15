@@ -210,6 +210,44 @@ body {
 .player-why .why-item { padding: 8px 12px; background: var(--key-bg); border: 3px solid var(--soft-line); border-radius: 12px; }
 .player-why .why-note { margin: 4px 0 0; font-size: 0.85em; }
 
+/* ---------- The result of a hand ---------- */
+.outcome {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 8;                      /* above the table, below panels and the big card */
+  width: min(620px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 18px 16px;
+  background: var(--bg);
+  border: 6px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+.outcome[hidden] { display: none; }
+.outcome.won { border-color: var(--good); }
+.outcome.lost { border-color: var(--hearts); }
+.outcome-head { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-size: clamp(34px, 6vw, 60px); font-weight: 700; line-height: 1.1; }
+.outcome.won .outcome-head { color: var(--good); }
+.outcome-hand { margin: 0; font-size: clamp(24px, 3.6vw, 38px); font-weight: 700; }
+.outcome-cards { --card-w: min(84px, 16vw); display: flex; gap: 6px; justify-content: center; }
+.outcome-cards[hidden], .outcome-pots[hidden] { display: none; }
+.outcome-caption { margin: -4px 0 0; font-size: clamp(16px, 2vw, 20px); color: var(--dim); }
+.outcome-caption[hidden] { display: none; }
+.outcome-pots { margin: 0; padding: 0; list-style: none; font-size: clamp(18px, 2.4vw, 24px); }
+.outcome-chips { margin: 0; font-size: clamp(26px, 4vw, 40px); font-weight: 700; }
+.outcome.lost .outcome-chips { color: var(--hearts); }
+.outcome.won .outcome-chips { color: var(--good); }
+.outcome-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 4px; }
+.outcome-btns .big-btn { font-size: clamp(20px, 2.8vw, 28px); }
+
 /* ---------- Chen score practice ---------- */
 .chen-whose, .chen-ask { margin: 0 0 8px; font-size: clamp(22px, 2.8vw, 30px); }
 .chen-cards { --card-w: min(130px, 30vw); display: flex; gap: 12px; margin-bottom: 14px; }
