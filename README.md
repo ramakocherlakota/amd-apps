@@ -155,8 +155,8 @@ The screen (`poker/app.js`) never touches the real game. A *table* runs the game
 what your seat may see (no deck, other players' cards only once shown, the computer
 players' reasoning only for players who showed). The screen plays frames back at a
 comfortable pace. `poker/table-local.js` is the offline table: the engine and the
-computer players in the browser, saved in localStorage. A table on a server, for games
-with friends, will send the same frames. `node poker/test/view.test.js` checks that views
+computer players in the browser, saved in localStorage. `poker/table-remote.js` is the
+table for games with friends: the same frames, from the server below. `node poker/test/view.test.js` checks that views
 give nothing away, including a "swap test": two games that differ only in hidden cards
 must look identical to your seat, move for move, until those cards are shown.
 `node poker/test/math.test.js` checks the exact counts (including outs and agreement with a
@@ -165,6 +165,74 @@ counts of all 2,598,960 five-card hands, seven-card hands against the best of 21
 side pots, and 7,500 random hands for chip conservation; `node poker/test/ai.test.js`
 checks winning chances against known figures (aces vs a random hand: 85%), the review,
 and that the computer players beat a random player.
+
+### Poker with friends
+
+Menu → **Play with friends**: enter your name, pick how many computer players fill the
+empty seats, and tap *Start a table for friends*. You get a six-letter table code and a
+*Send the invitation* button (the phone's share sheet, or a copied link). Friends open the
+link (or Menu → Play with friends → enter the code), type their name and join; the person
+who started the table taps *Start the game*. Up to six seats. The screen works exactly as
+against the computer, except that "Why did they bet like that?" is only for computer players.
+
+- Each move has a minute (a clock shows the last minute). If time runs out, the game checks
+  for you if it can, or folds. Miss two turns in a row and you're *sitting out* (checking or
+  folding at once) until you tap *I'm back*, make a move, or tap *Next hand*.
+- *Next hand* deals once everyone present has tapped it, or 25 seconds after the first did.
+- Reloading, or a phone going to sleep, is fine: the page reconnects and picks up your seat.
+- Menu → *Leave the game with friends* goes back to your game against the computer, which
+  was kept as it was. Offline play never needs the server.
+- The invitation is the only key: anyone with the link can join until the game starts.
+  Games are deleted 12 hours after the last move.
+
+#### The server (`server/poker/`)
+
+```
+browser ──WebSocket──► API Gateway ──► Lambda (server/poker/handler.js) ──► DynamoDB
+```
+
+`game.js` is the game room (seats, the real table with the deck, turn deadlines), with no
+AWS in it; `server.js` handles the messages (create, join, resume, start, act, next, tick,
+leave) against any store; `dynamo-store.js` and `handler.js` connect it to AWS. The Lambda
+runs the same `poker/engine.js`, `ai.js` and `view.js` as the browser, so a friend's
+screen gets exactly the frames the offline game makes. Saving a game only succeeds if
+nobody else saved since it was read (a version number), so two people pressing at once
+can't corrupt it. Nothing polls: the server sends moves as they happen, and a turn's
+deadline is enforced when any player's device notices it has passed and says so.
+Tokens are random and only their hashes are stored.
+
+Cost is pay-per-use with nothing running between games: DynamoDB on demand with items
+that delete themselves (TTL), two weeks of logs, and API throttling (20 messages a second
+across everyone). A few evenings of poker a month should cost cents.
+
+Tests (no AWS needed): `cd server/poker && npm install && npm test` — 150 hands with three
+people and two computer players checking chips, that nobody ever receives another
+player's cards early, out-of-turn and bad messages, missed turns and sitting out,
+simultaneous presses, reconnecting, and the Lambda handler against fake AWS services.
+
+Trying it locally: `cd server/poker && npm run dev` (a WebSocket server on port 8787 with
+the same code; `POKER_TURN_MS=6000` for short turns), serve the repo with
+`python3 -m http.server 8765`, and open `http://localhost:8765/poker/?server=ws://localhost:8787`
+in two browsers.
+
+#### Deploying it
+
+`.github/workflows/deploy-poker-server.yml` runs the tests and deploys
+(`server/poker/infra/deploy.sh`: the CloudFormation stack in `infra/template.yaml`, then
+the function's code) whenever server or game code changes on `main`. It signs in to AWS
+with GitHub's OIDC, so no AWS keys are stored in GitHub. One-time setup:
+
+1. With AWS credentials that can create IAM roles, from the repo:
+   `server/poker/infra/setup-github-oidc.sh`. It creates the role
+   `amd-apps-poker-deploy` (only `main` of this repository may use it, and only for this
+   stack's resources) and prints its ARN.
+2. In GitHub: Settings → Secrets and variables → Actions → **Variables**: add
+   `AWS_DEPLOY_ROLE_ARN` with that ARN. Optionally add `POKER_ALERT_EMAIL` to get an email
+   if the account's AWS costs pass $5 in a month.
+3. Run the workflow (Actions → Deploy poker server → Run workflow). Its summary shows the
+   server's address, `wss://….execute-api.us-east-1.amazonaws.com/prod`. Put it in
+   `poker/online-config.js`; until then the game says playing with friends isn't
+   switched on yet.
 
 ## Cribbage
 

@@ -133,6 +133,7 @@
 
       <button id="btn-new" class="big-btn primary wide" type="button">Start a new table</button>
       <button id="btn-help" class="big-btn wide" type="button">🔊 How to play</button>
+      <button id="btn-friends" class="big-btn wide" type="button">👥 Play with friends</button>
 
       <div class="setting">
         <h3>Computer players</h3>
@@ -206,13 +207,63 @@
       </div>
 
       <p id="menu-stats" class="note"></p>
-      <p class="note version">Version 2026-12-15b</p>
+      <p class="note version">Version 2026-12-16a</p>
+    </div>
+  </div>
+
+  <div id="panel-friends" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2>Play with friends</h2>
+        <button class="big-btn close" data-close type="button">Close</button>
+      </div>
+      <p class="friends-intro">Sit at the same table with friends, each on their own phone or computer. Start a table and send them the invitation, or join a friend's table.</p>
+      <p id="friends-off" class="friends-status" hidden>Playing with friends isn't switched on yet.</p>
+      <label class="field"><span>Your name</span>
+        <input id="friends-name" class="big-input" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="done"></label>
+      <div class="setting">
+        <h3>Start a table</h3>
+        <p class="note">Computer players to fill the empty seats:</p>
+        <div id="friends-computers" class="choices"></div>
+        <button id="btn-friends-create" class="big-btn primary wide" type="button">Start a table for friends</button>
+      </div>
+      <div class="setting">
+        <h3>Join a friend's table</h3>
+        <label class="field"><span>Table code</span>
+          <input id="friends-code" class="big-input code-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"></label>
+        <button id="btn-friends-join" class="big-btn primary wide" type="button">Join</button>
+      </div>
+      <p id="friends-status" class="friends-status" role="status"></p>
+    </div>
+  </div>
+
+  <div id="panel-lobby" class="panel" hidden>
+    <div class="panel-body">
+      <div class="panel-head">
+        <h2>Your table</h2>
+        <button id="btn-lobby-close" class="big-btn close" type="button" hidden>Close</button>
+      </div>
+      <p class="lobby-code">Table code: <strong id="lobby-code"></strong></p>
+      <div id="lobby-invite">
+        <button id="btn-lobby-share" class="big-btn primary wide" type="button">📤 Send the invitation</button>
+        <p class="note">Or tell your friends to open the game, tap Menu, Play with friends, and enter the code. The link: <span id="lobby-link" class="lobby-link"></span></p>
+      </div>
+      <h3>At the table</h3>
+      <ul id="lobby-seats" class="lobby-seats"></ul>
+      <div id="lobby-host" class="setting">
+        <p class="note">Computer players to fill the empty seats:</p>
+        <div id="lobby-computers" class="choices"></div>
+        <button id="btn-lobby-start" class="big-btn primary wide" type="button">Start the game</button>
+      </div>
+      <p id="lobby-wait" class="friends-status"></p>
+      <p id="lobby-status" class="friends-status" role="status"></p>
+      <button id="btn-lobby-leave" class="big-btn wide" type="button">Leave this table</button>
     </div>
   </div>
 
   <div id="panel-confirm" class="panel" hidden>
     <div class="panel-body center">
-      <p class="big-title">Start a new table? Everyone's chips go back to 1,000.</p>
+      <p id="confirm-text" class="big-title">Start a new table? Everyone's chips go back to 1,000.</p>
       <button id="btn-confirm-yes" class="big-btn primary" type="button">Yes, new table</button>
       <button class="big-btn" data-close type="button">No, keep playing</button>
     </div>
@@ -266,6 +317,8 @@
   <script src="math.js"></script>
   <script src="view.js"></script>
   <script src="table-local.js"></script>
+  <script src="table-remote.js"></script>
+  <script src="online-config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

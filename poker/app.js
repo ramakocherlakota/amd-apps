@@ -2,7 +2,8 @@
    This file is the screen only. It never touches the real game: a table
    (table-local.js, offline against the computer) runs the game and sends "frames",
    { view, events }, where the view is only what your seat may see (view.js). Frames
-   are played back one move at a time. Rules are in engine.js, the computer players
+   are played back one move at a time. Playing with friends, the table is on a server
+   (table-remote.js, server/poker) and sends the same frames. Rules are in engine.js, the computer players
    and the hand review in ai.js, exact counts in math.js, shared pieces (speech,
    cards, panels, settings) in ../shared. Progress is kept in localStorage. */
 (function () {
@@ -15,6 +16,11 @@
   const { settings, load, save, speak, stopSpeech, cardEl, showZoom, openPanel, closePanels } = ui;
 
   let ME = 0;                      // your seat: comes with each view
+  // "local": against the computer on this device. "online": a table with friends, on the server.
+  let mode = load("mode", "local");
+  const SERVER = new URLSearchParams(location.search).get("server") || window.POKER_SERVER || "";
+  let lobby = null;                // online: who's at the table
+  let waitingNext = false;         // online: you pressed Next hand, others haven't yet
   const OPPONENTS = [
     { name: "Rose", style: "careful" }, { name: "Hank", style: "bluffer" }, { name: "Mae", style: "solid" },
     { name: "Ozzie", style: "wild" }, { name: "Lou", style: "loose" },
@@ -36,7 +42,9 @@
   const list = Cards.list;
   const plural = Cards.plural;
   const fmt = (n) => n.toLocaleString("en-US");
-  const persist = () => save("screen", game);
+  const screenKey = () => (mode === "online" ? "screen-online" : "screen");
+  const persist = () => save(screenKey(), game);
+  const freshScreen = () => ({ shown: null, queue: [], msg: "", decisions: [], startChips: 0 });
   const who = (i) => (i === ME ? "You" : t().players[i].name);
   const narrow = () => window.innerWidth < 600;
   const infoShown = () => (settings.showInfo === null ? !narrow() : settings.showInfo);
@@ -67,20 +75,37 @@
     if (game.queue.length || t().street !== "done") return;
     hideOutcome();
     closePanels();
+    if (mode === "online") { waitingNext = true; render(); }
     table.nextHand();
   }
 
   let pendingSnap = null;          // what you knew when you acted, for the review
   function heroAct(action) {
     if (game.queue.length || t().toAct !== ME || t().street === "done") return;
+    if (mode === "online" && pendingSnap) return;       // already sent; waiting for the server
     pendingSnap = AI.snapshot(t(), ME);
     table.act(action);
   }
 
   // ---------- Playing frames back, one move at a time ----------
   let playDelay = null;            // tests can make the others play instantly
-  function onFrames(frames) {
+  function onFrames(frames, o) {
     if (!frames.length) return;
+    if (o && o.reset) {
+      // The table as it is now (after reconnecting): show it, no playback.
+      stopPlayback();
+      game.queue = [];
+      const first = !game.shown;
+      game.shown = frames[frames.length - 1].view;
+      ME = game.shown.me;
+      if (first) game.decisions = [];
+      if (first || game.shown.street !== "done") hideOutcome();
+      closeLobbyIfPlaying();
+      render();
+      persist();
+      return;
+    }
+    closeLobbyIfPlaying();
     game.queue.push(...frames);
     persist();
     if (!playTimer) playNext();
@@ -106,6 +131,7 @@
     ME = f.view.me;
     for (const e of f.events) {
       if (e.type === "hand") {
+        waitingNext = false;
         const me = f.view.players[ME];
         game.decisions = [];
         game.startChips = me.chips + me.total;      // before the blinds
@@ -305,6 +331,7 @@
   function sayMessage() { speak(Cards.speakable(game.msg)); }
 
   function render() {
+    if (!game.shown) { $("actions").replaceChildren(actButton(mode === "online" ? "Waiting for the game to start…" : "One moment…", "info", null)); return; }
     renderTop();
     renderSeats();
     renderMiddle();
@@ -378,8 +405,10 @@
     const tb = t();
     const done = tb.street === "done";
     const shownSet = new Set(done && tb.result ? tb.result.shown : []);
-    const els = tb.players.map((p, i) => {
-      if (i === ME) return null;
+    const n = tb.players.length;
+    const order = Array.from({ length: n - 1 }, (_, k) => (ME + 1 + k) % n);   // to your left first
+    const els = order.map((i) => {
+      const p = tb.players[i];
       const seat = document.createElement("button");
       seat.type = "button";
       seat.className = "seat";
@@ -394,7 +423,8 @@
       const text = document.createElement("span");
       text.className = "seat-text";
       const nm = document.createElement("span"); nm.className = "seat-name"; nm.textContent = p.name;
-      const sty = document.createElement("span"); sty.className = "seat-style"; sty.textContent = AI.STYLES[p.style] ? AI.STYLES[p.style].label : "";
+      const sty = document.createElement("span"); sty.className = "seat-style"; sty.textContent = seatLabel(i);
+      if (/Sitting out|Not connected/.test(sty.textContent)) sty.classList.add("away");
       const ch = document.createElement("span"); ch.className = "seat-chips"; ch.textContent = `${fmt(p.chips)} chips`;
       const act = document.createElement("span"); act.className = "seat-act";
       act.textContent = done && tb.result && tb.result.winnings[i] ? `Won ${fmt(tb.result.winnings[i])}`
@@ -416,9 +446,21 @@
         tell(`${p.name}, ${sty.textContent}. | ${fmt(p.chips)} chips. | ${state}` + (tags.length ? ` | Has ${posWords(tb, i)}.` : ""));
       });
       return seat;
-    }).filter(Boolean);
+    });
     $("seats").replaceChildren(...els);
   }
+
+  // Under a name: a computer player's style, or how a friend is doing.
+  function seatLabel(i) {
+    const p = t().players[i];
+    if (AI.STYLES[p.style]) return AI.STYLES[p.style].label;
+    const s = lobby && lobby.seats[i];
+    if (!s) return "";
+    if (s.away) return "Sitting out";
+    if (!s.connected) return "Not connected";
+    return "Friend";
+  }
+  const isPerson = (i) => !AI.STYLES[t().players[i].style];
 
   // The cards that make your hand (the pair, the two pair, the straight...), for a
   // green outline. Nothing is outlined when all you have is a high card.
@@ -493,11 +535,20 @@
   function renderActions() {
     const tb = t();
     const a = [];
-    if (tb.street === "done" && !game.queue.length) {
+    const mySeat = mode === "online" && lobby && lobby.seats[ME];
+    if (mySeat && mySeat.away) {
+      a.push(actButton("I'm back", "primary", () => { table.resume(); speak("Welcome back."); }));
+      a.push(actButton("You're sitting out: you check or fold until you come back", "info", null));
+    } else if (tb.street === "done" && !game.queue.length && waitingNext) {
+      const slow = lobby ? lobby.seats.filter((x, i) => i !== ME && x.kind === "human" && !x.ready && !x.away && x.connected).map((x) => x.name) : [];
+      a.push(actButton(slow.length ? `Waiting for ${list(slow)}…` : "Dealing…", "info", null));
+    } else if (tb.street === "done" && !game.queue.length) {
       a.push(actButton("Next hand", "primary", nextHand));
       if (game.decisions.length) {
         a.push(actButton(game.lastNet < 0 ? "What did I do wrong?" : "Review my play", "", showReview));
       }
+    } else if (tb.toAct === ME && tb.street !== "done" && game.queue.length) {
+      a.push(actButton("One moment…", "info", null));      // an earlier turn of yours, being played back
     } else if (tb.toAct === ME && tb.street !== "done") {
       const o = H.options(tb, ME);
       const me = tb.players[ME];
@@ -510,12 +561,43 @@
         a.push(actButton(allIn ? `Call ${fmt(o.toCall)} (all in)` : `Call ${fmt(o.toCall)}`, "primary", () => heroAct({ type: "call" })));
       }
       if (o.canRaise) a.push(actButton(tb.currentBet === 0 ? "Bet…" : "Raise…", "go", openRaise));
+      if (clockText()) a.push(clockButton());
     } else if (tb.toAct >= 0 && tb.street !== "done") {
       a.push(actButton(`${who(tb.toAct)} is thinking…`, "info", null));
+      if (!game.queue.length && clockText() && isPerson(tb.toAct)) a.push(clockButton());
     } else {
       a.push(actButton("One moment…", "info", null));
     }
+    if (mode === "online" && table && table.status !== "connected") a.unshift(actButton("📶 Reconnecting…", "info", null));
     $("actions").replaceChildren(...a);
+  }
+
+  // Online, each move has a time limit. Shown once it's under a minute.
+  function secondsLeft() {
+    const d = mode === "online" && table && table.deadline ? table.deadline() : null;
+    if (!d || game.queue.length || !game.shown || t().street === "done") return null;
+    return Math.max(0, Math.ceil((d - Date.now()) / 1000));
+  }
+  function clockText() {
+    const s = secondsLeft();
+    return s === null || s > 60 ? "" : `⏱ ${s}`;
+  }
+  function clockButton() {
+    const s = secondsLeft();
+    const b = actButton(clockText(), "info clock" + (s <= 15 ? " low" : ""), () =>
+      tell(t().toAct === ME ? `${s} seconds left to move. If time runs out, you check if you can, or fold.` : `${who(t().toAct)} has ${s} seconds left.`));
+    b.id = "turn-clock";
+    return b;
+  }
+  let warned = null;
+  function tickClock() {
+    const el = $("turn-clock");
+    const s = secondsLeft();
+    if (!el) { if (s !== null && s <= 60 && !$("actions").querySelector(".clock") && game.shown && t().toAct >= 0) renderActions(); return; }
+    el.textContent = clockText();
+    el.classList.toggle("low", s !== null && s <= 15);
+    const key = game.shown && `${t().handNo}-${t().history.length}`;
+    if (s === 15 && t().toAct === ME && warned !== key) { warned = key; say("15 seconds left."); }
   }
 
   // ---------- Choosing a bet or raise ----------
@@ -716,6 +798,7 @@
     whyBox.id = "player-why";
     whyBox.className = "player-why";
     whyBox.hidden = true;
+    whyBtn.hidden = isPerson(i);         // people's reasons are their own
     $("player-body").replaceChildren(big, line, lbl, five, res, whyBtn, whyBox);
     openPanel("panel-player");
     tell(`${p.name} has the ${list(p.hole.map(name))}. | Best hand: ${desc.toLowerCase()}, | using ${list(best.five.map(name))}. | ` +
@@ -1148,6 +1231,175 @@
     tell(sayIt.join(" | "));
   }
 
+  // ---------- Playing with friends ----------
+  function remoteTable() {
+    return window.RemoteTable.create({ url: SERVER, load, save, onFrames, onLobby, onStatus, onError: onOnlineError });
+  }
+  // A row of number buttons, like the settings choices.
+  function choiceRow(el, max, value, onPick) {
+    const btns = [];
+    for (let v = 0; v <= max; v++) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = String(v);
+      b.setAttribute("aria-pressed", String(v === value));
+      b.addEventListener("click", () => {
+        for (const x of btns) x.setAttribute("aria-pressed", String(x === b));
+        onPick(v);
+        speak(v === 0 ? "No computer players." : v === 1 ? "1 computer player." : `${v} computer players.`);
+      });
+      btns.push(b);
+    }
+    el.replaceChildren(...btns);
+  }
+  const inviteLink = (code) => {
+    const q = new URLSearchParams({ join: code });
+    const srv = new URLSearchParams(location.search).get("server");
+    if (srv) q.set("server", srv);
+    return `${location.origin}${location.pathname}?${q}`;
+  };
+
+  let friendsComputers = 2;
+  let pending = null;              // a table with friends being set up, before switching to it
+  function showFriends(code) {
+    openPanel("panel-friends");
+    $("friends-off").hidden = !!SERVER;
+    for (const id of ["btn-friends-create", "btn-friends-join"]) $(id).disabled = !SERVER;
+    $("friends-name").value = load("myName", "");
+    $("friends-code").value = code || "";
+    $("friends-status").textContent = "";
+    choiceRow($("friends-computers"), 4, friendsComputers, (v) => { friendsComputers = v; });
+    if (code) tell(`You're invited to a table, code ${code.split("").join(" ")}. | Enter your name, then tap Join.`);
+  }
+  function friendsGo(kind) {
+    const status = (text) => { $("friends-status").textContent = text; speak(text); };
+    const nm = $("friends-name").value.trim();
+    if (!nm) { status("Please enter your name first."); $("friends-name").focus(); return; }
+    save("myName", nm);
+    const code = $("friends-code").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (kind === "join" && code.length !== 6) { status("The table code has 6 letters and numbers."); $("friends-code").focus(); return; }
+    $("friends-status").textContent = "Connecting…";
+    if (pending) pending.close();
+    pending = remoteTable();
+    if (kind === "create") pending.create({ name: nm, computers: friendsComputers });
+    else pending.join({ code, name: nm });
+  }
+  // You have a seat at a friends' table: switch this screen over to it.
+  function switchToOnline() {
+    if (mode === "online" && table !== pending) table.leave();
+    stopPlayback();
+    hideOutcome();
+    mode = "online";
+    save("mode", mode);
+    table = pending;
+    pending = null;
+    game = freshScreen();
+    persist();
+    applySettings();
+  }
+
+  let lobbyAuto = false;           // the lobby was put up by itself (not from the Menu)
+  let lobbyComputers = null;
+  function onLobby(lb) {
+    if (pending && lb) switchToOnline();
+    if (mode !== "online") return;
+    lobby = lb;
+    if (lb.status === "lobby") { lobbyAuto = true; showLobby(); }
+    else {
+      if (!$("panel-lobby").hidden) { if (lobbyAuto) closeLobbyIfPlaying(); else showLobby(); }
+      if (game.shown) { renderSeats(); renderActions(); }
+    }
+  }
+  function closeLobbyIfPlaying() {
+    if (lobbyAuto && !$("panel-lobby").hidden) { $("panel-lobby").hidden = true; lobbyAuto = false; }
+  }
+  function showLobby() {
+    const lb = lobby;
+    if (!lb) return;
+    if ($("panel-lobby").hidden) { openPanel("panel-lobby"); $("lobby-status").textContent = ""; }
+    const waiting = lb.status === "lobby";
+    const host = lb.you === lb.host;
+    $("lobby-code").textContent = lb.code;
+    $("lobby-link").textContent = inviteLink(lb.code);
+    $("lobby-invite").hidden = !waiting;
+    const items = lb.seats.map((x, i) => {
+      const li = document.createElement("li");
+      if (i === lb.you) li.className = "you";
+      const nm = document.createElement("span");
+      nm.textContent = x.name + (i === lb.you ? " (you)" : "");
+      const sm = document.createElement("small");
+      sm.textContent = x.kind === "computer" ? (AI.STYLES[x.style] ? `Computer, ${AI.STYLES[x.style].label.toLowerCase()}` : "Computer")
+        : x.away ? "Sitting out" : !x.connected ? "Not connected" : i === lb.host ? "Started the table" : "Here";
+      li.append(nm, sm);
+      return li;
+    });
+    if (waiting) {
+      if (lobbyComputers === null) lobbyComputers = lb.computers;
+      lobbyComputers = Math.min(lobbyComputers, lb.maxSeats - lb.seats.length);
+      const n = host ? lobbyComputers : lb.computers;
+      if (n) {
+        const li = document.createElement("li");
+        li.textContent = n === 1 ? "+ 1 computer player" : `+ ${n} computer players`;
+        items.push(li);
+      }
+    }
+    $("lobby-seats").replaceChildren(...items);
+    $("lobby-host").hidden = !host || !waiting;
+    if (host && waiting) choiceRow($("lobby-computers"), lb.maxSeats - lb.seats.length, lobbyComputers, (v) => { lobbyComputers = v; showLobby(); });
+    $("lobby-wait").textContent = waiting && !host ? `Waiting for ${lb.seats[lb.host].name} to start the game.` : "";
+    $("btn-lobby-close").hidden = waiting;
+    $("btn-lobby-leave").textContent = waiting ? "Leave this table" : "Leave the game with friends";
+  }
+  async function shareInvite() {
+    const code = lobby.code;
+    const url = inviteLink(code);
+    const text = `Come play poker with me! Table code ${code}.`;
+    try {
+      if (navigator.share) { await navigator.share({ title: "Poker with friends", text, url }); return; }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      $("lobby-status").textContent = "Copied the invitation. Paste it into a message to your friends.";
+      speak("Copied the invitation. Paste it into a message to your friends.");
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      $("lobby-status").textContent = "Copy the link above and send it to your friends.";
+    }
+  }
+  function onStatus() {
+    if (mode === "online" && game && game.shown) renderActions();
+  }
+  function onOnlineError(e) {
+    if (pending) {
+      $("friends-status").textContent = e.message;
+      speak(e.message);
+      pending.close();
+      pending = null;
+      return;
+    }
+    if (mode !== "online") return;
+    if (!table.hasSeat()) {
+      // The game is gone (everyone left long ago, or it was never there): back to the computer.
+      save("notice", e.message);
+      goLocal();
+      return;
+    }
+    if (e.about === "act") pendingSnap = null;
+    if (!$("panel-lobby").hidden) $("lobby-status").textContent = e.message;
+    else { setMessage(e.message); render(); }
+    speak(e.message);
+  }
+  function goLocal() {
+    mode = "local";
+    save("mode", mode);
+    save("screen-online", null);
+    const q = new URLSearchParams(location.search);
+    q.delete("join");
+    location.replace(location.pathname + (q.toString() ? "?" + q : ""));
+  }
+  function leaveOnline() {
+    table.leave();
+    setTimeout(goLocal, 400);
+  }
+
   // ---------- Help and settings ----------
   const HELP = "No-limit Texas Hold'em. Each hand, everyone gets two cards of their own, face down. " +
     "Five shared cards are dealt face up in the middle: three at once (the flop), then one (the turn), " +
@@ -1172,12 +1424,14 @@
     "The pot shows the bet to match. " +
     "| There's a round of betting before the flop and after each new card. If everyone else folds, the last " +
     "player wins the pot; otherwise the best hand wins at the end. Players who go all in can only win what they " +
-    "matched, so extra chips form side pots. When a hand ends, a big box shows who won, with what hand, and how many chips you gained or lost; tap OK to look at the table, or the box's title to hear it again. Tap Chen score to practice scoring starting hands. Tap History to see the betting so far this hand and the betting order. Tap Hint for a suggestion and your chances. After a hand, tap What " +
+    "matched, so extra chips form side pots. When a hand ends, a big box shows who won, with what hand, and how many chips you gained or lost; tap OK to look at the table, or the box's title to hear it again. To play at one table with friends on their own phones or computers, tap Menu, then Play with friends. Tap Chen score to practice scoring starting hands. Tap History to see the betting so far this hand and the betting order. Tap Hint for a suggestion and your chances. After a hand, tap What " +
     "did I do wrong, or Review my play, for a look at each of your decisions. Tap Hands for the list of poker " +
     "hands. Hold any card to see it big.";
 
   function applySettings() {
     ui.applySettings();
+    $("btn-new").textContent = mode === "online" ? "Leave the game with friends" : "Start a new table";
+    $("btn-friends").textContent = mode === "online" ? "👥 Your table with friends" : "👥 Play with friends";
     $("menu-stats").textContent = stats.hands
       ? `Hands played: ${fmt(stats.hands)}. You've won ${fmt(stats.won)}. Overall: ${stats.net >= 0 ? "up" : "down"} ${fmt(Math.abs(stats.net))} chips.`
       : "";
@@ -1192,6 +1446,27 @@
   // ---------- Wiring ----------
   function init() {
     applySettings();
+    const params = new URLSearchParams(location.search);
+    const joinCode = (params.get("join") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+    if (mode === "online") {
+      table = SERVER ? remoteTable() : null;
+      if (!table || !table.hasSeat()) { if (table) table.close(); mode = "local"; save("mode", mode); }
+    }
+    if (mode === "online") {
+      // The server sends the table as it is now; until then, show what was on screen.
+      game = Object.assign(freshScreen(), load("screen-online", null) || {}, { queue: [] });
+      if (game.shown) ME = game.shown.me;
+      render();
+    } else initLocal();
+    applySettings();
+    const notice = load("notice", null);
+    if (notice) { save("notice", null); setMessage(notice); render(); }
+    if (joinCode && !(mode === "online" && table.code === joinCode)) showFriends(joinCode);
+    setInterval(tickClock, 1000);
+    wire();
+  }
+
+  function initLocal() {
     const makeTable = () => window.LocalTable.create({ load, save, opponents: OPPONENTS, onFrames });
     table = makeTable();
     game = load("screen", null);
@@ -1212,9 +1487,12 @@
       render();
       if (game.queue.length) playTimer = setTimeout(playNext, 400);
     }
+  }
+
+  function wire() {
     $("btn-chips").addEventListener("click", () => {
       const tb = t();
-      const others = tb.players.slice(1).map((p) => `${p.name} ${fmt(p.chips)}`);
+      const others = tb.players.filter((p, i) => i !== ME).map((p) => `${p.name} ${fmt(p.chips)}`);
       tell(`You have ${fmt(tb.players[ME].chips)} chips. | ${list(others)}. | Blinds are 10 and 20.`);
     });
     $("btn-hint").addEventListener("click", hint);
@@ -1237,7 +1515,25 @@
     $("btn-menu").addEventListener("click", () => { applySettings(); openPanel("panel-menu"); });
     $("btn-help").addEventListener("click", () => ui.showHelp(HELP));
     $("btn-new").addEventListener("click", () => openPanel("panel-confirm"));
-    $("btn-confirm-yes").addEventListener("click", newTable);
+    $("btn-confirm-yes").addEventListener("click", () => (mode === "online" ? leaveOnline() : newTable()));
+    $("btn-new").addEventListener("click", () => {
+      $("confirm-text").textContent = mode === "online" ? "Leave the game with friends, and go back to playing the computer?"
+        : "Start a new table? Everyone's chips go back to 1,000.";
+      $("btn-confirm-yes").textContent = mode === "online" ? "Yes, leave" : "Yes, new table";
+    });
+    $("btn-friends").addEventListener("click", () => {
+      if (mode === "online") { lobbyAuto = false; showLobby(); } else showFriends("");
+    });
+    $("btn-friends-create").addEventListener("click", () => friendsGo("create"));
+    $("btn-friends-join").addEventListener("click", () => friendsGo("join"));
+    $("friends-code").addEventListener("keydown", (e) => { if (e.key === "Enter") friendsGo("join"); });
+    $("btn-lobby-share").addEventListener("click", shareInvite);
+    $("btn-lobby-start").addEventListener("click", () => { $("lobby-status").textContent = "Starting…"; table.start({ computers: lobbyComputers }); });
+    $("btn-lobby-leave").addEventListener("click", () => {
+      if (lobby && lobby.status === "lobby") leaveOnline();
+      else $("btn-new").click(), openPanel("panel-confirm");
+    });
+    $("btn-lobby-close").addEventListener("click", () => { $("panel-lobby").hidden = true; });
     $("btn-review-hear").addEventListener("click", () => speak(game.reviewSpeech || ""));
     $("btn-raise-cancel").addEventListener("click", () => { stopSpeech(); closePanels(); });
     $("btn-raise-less").addEventListener("click", () => nudge(-1));

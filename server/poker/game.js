@@ -19,7 +19,7 @@ const V = require("../../poker/view.js");
 
 const PROTOCOL = 1;
 const MAX_SEATS = 6;
-const TURN_MS = 60 * 1000;            // time for a person to make a move
+const TURN_MS = Number(process.env.POKER_TURN_MS) || 60 * 1000;   // time for a person to make a move (the dev server can shorten it)
 const PLAYBACK_MS = 2500;             // allowance per move for the screens to play it back
 const NEXT_HAND_MS = 25 * 1000;       // after the first "Next hand", the rest get this long
 const MISSES_BEFORE_AWAY = 2;
@@ -97,7 +97,7 @@ function lobbyView(game, seat) {
   return {
     code: game.code, status: game.status, you: seat, host: 0,
     computers: game.computers, maxSeats: MAX_SEATS,
-    seats: game.seats.map((s) => ({ name: s.name, kind: s.kind, style: s.style || null, connected: s.kind === "computer" || s.conns.length > 0, away: !!s.away })),
+    seats: game.seats.map((s) => ({ name: s.name, kind: s.kind, style: s.style || null, connected: s.kind === "computer" || s.conns.length > 0, away: !!s.away, ready: !!s.ready })),
   };
 }
 
