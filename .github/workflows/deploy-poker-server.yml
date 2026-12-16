@@ -89,4 +89,5 @@ jobs:
 
       - run: server/poker/infra/deploy.sh
         env:
-          ALERT_EMAIL: ${{ vars.POKER_ALERT_EMAIL }}
+          # A secret, so it never appears in the (public) log.
+          ALERT_EMAIL: ${{ secrets.POKER_ALERT_EMAIL }}

@@ -14,7 +14,32 @@ REGION="${REGION:-us-east-1}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 TEMPLATE="$REPO_ROOT/server/poker/infra/template.yaml"
 
+stack_status() {
+  aws cloudformation describe-stacks --region "$REGION" --stack-name "$STACK_NAME" \
+    --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo NONE
+}
+# Why the last attempt failed, in plain view (CloudFormation's own message only says "failed").
+show_failures() {
+  echo "::group::What went wrong"
+  aws cloudformation describe-stack-events --region "$REGION" --stack-name "$STACK_NAME" --max-items 40 \
+    --query "StackEvents[?contains(ResourceStatus, 'FAILED')].[LogicalResourceId, ResourceStatus, ResourceStatusReason]" \
+    --output text || true
+  echo "::endgroup::"
+}
+
+# A stack whose first creation failed can't be updated, only deleted and made again.
+case "$(stack_status)" in
+  ROLLBACK_COMPLETE|ROLLBACK_FAILED|DELETE_FAILED)
+    echo "==> The last attempt to create $STACK_NAME failed. Why:"
+    show_failures
+    echo "==> Deleting it to start again"
+    aws cloudformation delete-stack --region "$REGION" --stack-name "$STACK_NAME"
+    aws cloudformation wait stack-delete-complete --region "$REGION" --stack-name "$STACK_NAME"
+    ;;
+esac
+
 echo "==> Deploying stack $STACK_NAME"
+trap 'show_failures' ERR
 aws cloudformation deploy \
   --region "$REGION" \
   --stack-name "$STACK_NAME" \
@@ -22,6 +47,7 @@ aws cloudformation deploy \
   --capabilities CAPABILITY_NAMED_IAM \
   --parameter-overrides "AlertEmail=${ALERT_EMAIL:-}" \
   --no-fail-on-empty-changeset
+trap - ERR
 
 stack_output() {
   aws cloudformation describe-stacks --region "$REGION" --stack-name "$STACK_NAME" \

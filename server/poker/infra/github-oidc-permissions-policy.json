@@ -15,29 +15,25 @@
         "cloudformation:CreateChangeSet",
         "cloudformation:DescribeChangeSet",
         "cloudformation:ExecuteChangeSet",
-        "cloudformation:DeleteChangeSet"
+        "cloudformation:DeleteChangeSet",
+        "cloudformation:DeleteStack"
       ],
       "Resource": "arn:aws:cloudformation:us-east-1:*:stack/amd-apps-poker-server/*"
     },
     {
       "Sid": "GetTemplateSummaryTakesNoResource",
       "Effect": "Allow",
-      "Action": ["cloudformation:GetTemplateSummary", "cloudformation:ValidateTemplate"],
+      "Action": [
+        "cloudformation:GetTemplateSummary",
+        "cloudformation:ValidateTemplate"
+      ],
       "Resource": "*"
     },
     {
       "Sid": "TheTable",
       "Effect": "Allow",
       "Action": [
-        "dynamodb:CreateTable",
-        "dynamodb:UpdateTable",
-        "dynamodb:DescribeTable",
-        "dynamodb:DescribeTimeToLive",
-        "dynamodb:UpdateTimeToLive",
-        "dynamodb:DescribeContinuousBackups",
-        "dynamodb:ListTagsOfResource",
-        "dynamodb:TagResource",
-        "dynamodb:UntagResource"
+        "dynamodb:*"
       ],
       "Resource": "arn:aws:dynamodb:us-east-1:*:table/amd-apps-poker"
     },
@@ -45,25 +41,40 @@
       "Sid": "TheLogGroup",
       "Effect": "Allow",
       "Action": [
-        "logs:CreateLogGroup",
-        "logs:PutRetentionPolicy",
-        "logs:DescribeLogGroups",
-        "logs:ListTagsForResource",
-        "logs:TagResource"
+        "logs:*"
       ],
-      "Resource": "*"
+      "Resource": [
+        "arn:aws:logs:us-east-1:*:log-group:/aws/lambda/amd-apps-poker-server",
+        "arn:aws:logs:us-east-1:*:log-group:/aws/lambda/amd-apps-poker-server:*"
+      ]
+    },
+    {
+      "Sid": "CloudFormationLooksUp",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Action": [
+        "logs:DescribeLogGroups",
+        "application-autoscaling:DescribeScalableTargets",
+        "application-autoscaling:DescribeScalingPolicies"
+      ]
     },
     {
       "Sid": "TheFunctionRole",
       "Effect": "Allow",
       "Action": [
-        "iam:CreateRole",
         "iam:GetRole",
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:UpdateRole",
         "iam:UpdateAssumeRolePolicy",
         "iam:PutRolePolicy",
         "iam:GetRolePolicy",
         "iam:DeleteRolePolicy",
+        "iam:ListRolePolicies",
+        "iam:ListAttachedRolePolicies",
         "iam:TagRole",
+        "iam:UntagRole",
+        "iam:ListRoleTags",
         "iam:PassRole"
       ],
       "Resource": "arn:aws:iam::*:role/amd-apps-poker-server-lambda"
@@ -72,29 +83,31 @@
       "Sid": "TheFunction",
       "Effect": "Allow",
       "Action": [
-        "lambda:CreateFunction",
-        "lambda:UpdateFunctionCode",
-        "lambda:UpdateFunctionConfiguration",
-        "lambda:GetFunction",
-        "lambda:GetFunctionConfiguration",
-        "lambda:AddPermission",
-        "lambda:RemovePermission",
-        "lambda:GetPolicy",
-        "lambda:ListTags",
-        "lambda:TagResource"
+        "lambda:*"
       ],
       "Resource": "arn:aws:lambda:us-east-1:*:function:amd-apps-poker-server"
     },
     {
       "Sid": "TheWebSocketApi",
       "Effect": "Allow",
-      "Action": ["apigateway:GET", "apigateway:POST", "apigateway:PATCH", "apigateway:PUT", "apigateway:DELETE"],
-      "Resource": ["arn:aws:apigateway:us-east-1::/apis", "arn:aws:apigateway:us-east-1::/apis/*"]
+      "Action": [
+        "apigateway:GET",
+        "apigateway:POST",
+        "apigateway:PATCH",
+        "apigateway:PUT",
+        "apigateway:DELETE"
+      ],
+      "Resource": [
+        "arn:aws:apigateway:us-east-1::/apis",
+        "arn:aws:apigateway:us-east-1::/apis/*"
+      ]
     },
     {
       "Sid": "TheCostAlert",
       "Effect": "Allow",
-      "Action": ["budgets:ViewBudget", "budgets:ModifyBudget"],
+      "Action": [
+        "budgets:*"
+      ],
       "Resource": "arn:aws:budgets::*:budget/amd-apps-poker-monthly"
     }
   ]
