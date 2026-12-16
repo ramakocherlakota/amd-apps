@@ -1,0 +1,178 @@
+# Poker with friends: the game server.
+#
+#   API Gateway WebSocket API  ->  one Lambda function  ->  one DynamoDB table
+#
+# Deployed by server/poker/infra/deploy.sh (run by .github/workflows/deploy-poker-server.yml).
+# The function's code is not in this template: the stack creates the function with a
+# placeholder, and deploy.sh uploads the real code with `aws lambda update-function-code`.
+# That needs no S3 bucket, and a later stack update leaves the uploaded code alone.
+#
+# Costs: everything here is pay-per-use, with nothing running between games. Games and
+# connections delete themselves (DynamoDB TTL); logs are kept two weeks; the API is
+# throttled so a misbehaving client can't run up a bill; and if AlertEmail is given,
+# a monthly budget emails when this account's AWS costs pass the limit.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Poker with friends - WebSocket game server for amd-apps
+
+Parameters:
+  AllowedOrigins:
+    Type: String
+    Default: https://ramakocherlakota.github.io,http://localhost:8765
+    Description: Web pages allowed to connect (comma-separated origins).
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Email for the monthly cost alert. Leave empty for no alert.
+  MonthlyBudgetUSD:
+    Type: Number
+    Default: 5
+    Description: Email when this account's AWS costs for the month pass this.
+
+Conditions:
+  WantBudget: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Resources:
+  Games:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: amd-apps-poker
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+      TimeToLiveSpecification:
+        AttributeName: expires
+        Enabled: true
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/amd-apps-poker-server
+      RetentionInDays: 14
+
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: amd-apps-poker-server-lambda
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: poker-server
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${Logs.Arn}"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem]
+                Resource: !GetAtt Games.Arn
+              - Effect: Allow
+                Action: execute-api:ManageConnections
+                Resource: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*"
+
+  Function:
+    Type: AWS::Lambda::Function
+    DependsOn: Logs
+    Properties:
+      FunctionName: amd-apps-poker-server
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: server/poker/handler.handler
+      MemorySize: 1024          # the computer players' sums are quicker with more CPU
+      Timeout: 15
+      Role: !GetAtt FunctionRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Games
+          ALLOWED_ORIGINS: !Ref AllowedOrigins
+          NODE_OPTIONS: --enable-source-maps
+      Code:
+        ZipFile: |
+          // Placeholder: deploy.sh uploads the real code.
+          exports.handler = async () => ({ statusCode: 503 });
+
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: amd-apps-poker
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: "$request.body.op"
+
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Function.Arn}/invocations"
+
+  ConnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: $connect
+      Target: !Sub "integrations/${Integration}"
+  DisconnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: $disconnect
+      Target: !Sub "integrations/${Integration}"
+  DefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: $default
+      Target: !Sub "integrations/${Integration}"
+
+  Deployment:
+    Type: AWS::ApiGatewayV2::Deployment
+    DependsOn: [ConnectRoute, DisconnectRoute, DefaultRoute]
+    Properties:
+      ApiId: !Ref Api
+
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Api
+      StageName: prod
+      DeploymentId: !Ref Deployment
+      DefaultRouteSettings:
+        # Across everyone: plenty for a few tables of friends, a ceiling on a runaway client.
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 20
+
+  InvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*"
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Condition: WantBudget
+    Properties:
+      Budget:
+        BudgetName: amd-apps-poker-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudgetUSD, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+Outputs:
+  WebSocketUrl:
+    Description: Put this in poker/online-config.js
+    Value: !Sub "wss://${Api}.execute-api.${AWS::Region}.amazonaws.com/${Stage}"
+  FunctionName:
+    Value: !Ref Function

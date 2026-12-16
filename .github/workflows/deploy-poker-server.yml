@@ -1,0 +1,92 @@
+# Test the poker game server and put it live on AWS.
+#
+# Setting up the AWS side (once) is described under "Poker with friends: the server"
+# in README.md; without it the deploy job stops at the check step below.
+name: Deploy poker server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/poker/**"
+      - "poker/engine.js"
+      - "poker/ai.js"
+      - "poker/view.js"
+      - "shared/cards.js"
+      - ".github/workflows/deploy-poker-server.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-poker-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        working-directory: server/poker
+      - name: Game tests
+        run: for f in poker/test/*.test.js; do node "$f"; done
+      - name: Server tests
+        run: npm test
+        working-directory: server/poker
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write       # lets the runner trade a GitHub token for AWS credentials
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the deploy role is configured
+        env:
+          ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          SET_AS_SECRET: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+        run: |
+          if [ -z "$ROLE_ARN" ]; then
+            if [ "$SET_AS_SECRET" = "true" ]; then
+              echo "::error::AWS_DEPLOY_ROLE_ARN is set as a *secret*, but this workflow reads it as a *variable*. Re-add it under Settings → Secrets and variables → Actions → the Variables tab."
+            else
+              echo "::error::AWS_DEPLOY_ROLE_ARN isn't set. Run server/poker/infra/setup-github-oidc.sh and add the ARN it prints under Settings → Secrets and variables → Actions → Variables."
+            fi
+            exit 1
+          fi
+          if [[ ! "$ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/[^[:space:]]+$ ]]; then
+            echo "::error::AWS_DEPLOY_ROLE_ARN is not a well-formed role ARN: '$ROLE_ARN'."
+            exit 1
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: amd-apps-poker-deploy
+          aws-region: us-east-1
+
+      # AWS only says "Not authorized to perform sts:AssumeRoleWithWebIdentity".
+      # Print the claims the trust policy matches on (never the token itself).
+      - name: Show the identity AWS rejected
+        if: failure()
+        run: |
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then exit 0; fi
+          jwt="$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -r '.value // empty')"
+          [ -n "$jwt" ] || exit 0
+          body="$(printf '%s' "$jwt" | cut -d. -f2 | tr '_-' '/+')"
+          while [ $(( ${#body} % 4 )) -ne 0 ]; do body="${body}="; done
+          echo "The token this job presented to AWS claimed:"
+          printf '%s' "$body" | base64 -d | jq '{sub, aud, repository, ref}'
+          echo "The role's trust policy (server/poker/infra/github-oidc-trust-policy.json) must allow exactly that sub."
+
+      - run: server/poker/infra/deploy.sh
+        env:
+          ALERT_EMAIL: ${{ vars.POKER_ALERT_EMAIL }}
