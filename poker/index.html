@@ -207,7 +207,7 @@
       </div>
 
       <p id="menu-stats" class="note"></p>
-      <p class="note version">Version 2026-12-16a</p>
+      <p class="note version">Version 2026-12-16b</p>
     </div>
   </div>
 
@@ -288,10 +288,10 @@
       <div id="chen-rules" class="chen-rules" hidden>
         <ol>
           <li>Start with your higher card: ace 10, king 8, queen 7, jack 6, and any other card half its number (a 9 is 4½, a 2 is 1).</li>
-          <li>A pair: double it. A pair always scores at least 5.</li>
+          <li>A pair: double it (a pair always scores at least 5), and that’s the score. The rest of the steps are for two different cards.</li>
           <li>Same suit: add 2.</li>
-          <li>Take off points for a gap between the cards: no gap 0, a gap of 1 card takes off 1, 2 cards 2, 3 cards 4, 4 or more 5.</li>
-          <li>If both cards are below a queen and the gap is 0 or 1, add 1, since they can make straights.</li>
+          <li>Take off points for the gap, the number of ranks missing between the two cards: in a row, like 8-7, take off nothing; one missing, like 9-7, take off 1; two missing 2; three missing 4; four or more 5.</li>
+          <li>If both cards are below a queen and they’re in a row or one apart (like 8-7 or 9-7), add 1, since they can make straights.</li>
           <li>Round any half up.</li>
         </ol>
         <p>Scores run from −1 (7-2, different suits) to 20 (two aces). Bill Chen, a professional player and mathematician, made it up as a quick way to rank starting hands. <a href="https://www.thepokerbank.com/strategy/basic/starting-hand-selection/chen-formula/" target="_blank" rel="noopener">More about the Chen formula</a>.</p>

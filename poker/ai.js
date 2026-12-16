@@ -61,7 +61,7 @@
     steps.push({ text: gapText, change: -minus, total: s });
     if (gap <= 1 && a < 10) {
       s += 1;
-      steps.push({ text: "Both below a queen with a gap of 0 or 1 (good for straights): add 1", change: 1, total: s });
+      steps.push({ text: "Both below a queen, and in a row or one apart (good for straights): add 1", change: 1, total: s });
     }
     if (Math.ceil(s) !== s) steps.push({ text: "Round up", change: Math.ceil(s) - s, total: Math.ceil(s) });
     return { steps, score: Math.ceil(s) };
