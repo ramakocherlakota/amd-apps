@@ -229,7 +229,10 @@ with GitHub's OIDC, so no AWS keys are stored in GitHub. One-time setup:
 2. In GitHub: Settings → Secrets and variables → Actions → **Variables**: add
    `AWS_DEPLOY_ROLE_ARN` with that ARN (a repository variable, not an environment one).
    Optionally, under the **Secrets** tab, add `POKER_ALERT_EMAIL` to get an email if the
-   account's AWS costs pass $5 in a month (a secret, so it stays out of the public logs).
+   poker server's own AWS costs pass $5 in a month, or are forecast to (a secret, so it
+   stays out of the public logs). Everything the stack makes is tagged `app=amd-apps-poker`;
+   after the first deploy, switch that tag on in the AWS Billing console → Cost allocation
+   tags, or the budget has nothing to count. (It can take a day for the tag to appear there.)
 3. Run the workflow (Actions → Deploy poker server → Run workflow). Its summary shows the
    server's address, `wss://….execute-api.us-east-1.amazonaws.com/prod`. Put it in
    `poker/online-config.js`; until then the game says playing with friends isn't

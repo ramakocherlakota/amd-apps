@@ -10,7 +10,9 @@
 # Costs: everything here is pay-per-use, with nothing running between games. Games and
 # connections delete themselves (DynamoDB TTL); logs are kept two weeks; the API is
 # throttled so a misbehaving client can't run up a bill; and if AlertEmail is given,
-# a monthly budget emails when this account's AWS costs pass the limit.
+# a monthly budget emails when the poker server's own costs pass the limit. deploy.sh
+# tags everything here app=amd-apps-poker, and the budget counts only that tag (once the
+# tag is switched on in Billing → Cost allocation tags; until then it counts nothing).
 AWSTemplateFormatVersion: "2010-09-09"
 Description: Poker with friends - WebSocket game server for amd-apps
 
@@ -26,7 +28,7 @@ Parameters:
   MonthlyBudgetUSD:
     Type: Number
     Default: 5
-    Description: Email when this account's AWS costs for the month pass this.
+    Description: Email when the poker server's AWS costs for the month pass this.
 
 Conditions:
   WantBudget: !Not [!Equals [!Ref AlertEmail, ""]]
@@ -164,6 +166,8 @@ Resources:
         BudgetType: COST
         TimeUnit: MONTHLY
         BudgetLimit: { Amount: !Ref MonthlyBudgetUSD, Unit: USD }
+        CostFilters:
+          TagKeyValue: ["user:app$amd-apps-poker"]   # only what this stack made
       NotificationsWithSubscribers:
         - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100 }
           Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]

@@ -45,6 +45,7 @@ aws cloudformation deploy \
   --stack-name "$STACK_NAME" \
   --template-file "$TEMPLATE" \
   --capabilities CAPABILITY_NAMED_IAM \
+  --tags app=amd-apps-poker \
   --parameter-overrides "AlertEmail=${ALERT_EMAIL:-}" \
   --no-fail-on-empty-changeset
 trap - ERR
