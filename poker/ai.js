@@ -238,7 +238,16 @@
         else if (snap.toCall > 0 && eq < needed - 0.05) { verdict = "mistake"; why = `Raising with a weak hand: you had ${chances}, and even calling needed ${pct(needed)}%. Against ${Cards.plural(snap.opponents, "player")}, someone usually has you beaten.`; }
         else { verdict = "ok"; why = `A semi-bluff: you had ${chances}. Risky against several players, but it can win if they fold.`; }
       }
-      return { street: snap.street, streetName: STREET_NAME[snap.street], what, verdict, why, equity: eq, needed };
+      // With several players in, the chance is against all of them at once: say what it
+      // would be against just one, so the drop isn't a mystery.
+      let eqOne = null;
+      if (snap.opponents > 1 && snap.toCall > 0 && (a === "call" || a === "fold")) {
+        eqOne = equity(snap.hole, snap.board, [Math.max(...snap.ranges)], sims || 3000, random);
+        if (eqOne > eq + 0.05) {
+          why += ` You had to beat all ${snap.opponents}: against just one of them you'd have had about ${pct(eqOne)}%, but each extra player is another chance that someone holds a better hand.`;
+        }
+      }
+      return { street: snap.street, streetName: STREET_NAME[snap.street], what, verdict, why, equity: eq, equityOne: eqOne, needed };
     });
   }
 

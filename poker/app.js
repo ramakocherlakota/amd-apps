@@ -1028,7 +1028,6 @@
       link.rel = "noopener";
       para.append(before, link, after);
       s1.appendChild(para);
-      s1.appendChild(el("p", "math-note", "Before the flop there are over 2 million ways the five shared cards can come, too many to count here, so chances before the flop are estimates."));
       sayIt.push(line);
     } else {
       // Right now
@@ -1139,9 +1138,32 @@
       sayIt.push(...lines);
     }
     if (rep.street === "preflop") {
-      decision(undefined);
-      sd.appendChild(el("p", "math-note", "Before the flop the exact chance can't be counted here; see the review's estimate."));
-      tell(sayIt.join(" | "));
+      // Why "better than 82% of hands" can still be a losing call: one opponent at a time,
+      // then everyone still in, then hands that fit how they bet. Simulated deals, so estimates.
+      const s2 = el("section", "math-sec");
+      s2.appendChild(el("h3", "", "How many players are in"));
+      parts.splice(parts.length - 1, 0, s2);      // before "The decision"
+      const prog = el("p", "math-note", "Estimating…");
+      s2.appendChild(prog);
+      setTimeout(() => {
+        if (run !== mathRun) return;
+        const SIMS = 5000;
+        const vs = [];
+        for (let n = 1; n <= opps; n++) vs.push(AI.equity(info.hole, [], Array(n).fill(-99), SIMS));
+        const fit = info.ranges.some((r) => r > -99) ? AI.equity(info.hole, [], info.ranges, SIMS) : null;
+        const lines = [];
+        lines.push(`Better than ${pc(rep.start.better)} of starting hands is a ranking, not a chance of winning: the five shared cards can help either hand. Against one random hand, ${your} cards win about ${pc(vs[0])}.`);
+        if (opps > 1) {
+          lines.push(`But to win the pot ${you ? "you have" : nm + " has"} to beat every player still in, and each one is another chance that someone holds better: ` +
+            vs.map((x, k) => `against ${k + 1}, about ${pc(x)}`).join("; ") + `. An even share among ${opps + 1} players is ${pc(1 / (opps + 1))}.`);
+        }
+        if (fit !== null) lines.push(`Players who bet or call usually hold better than random cards. Against hands that fit how ${opps === 1 ? "this player has" : "these players have"} played: about ${pc(fit)}.`);
+        prog.remove();
+        for (const l of lines) s2.appendChild(el("p", "", l));
+        s2.appendChild(el("p", "math-note", `Estimates from ${fmt(SIMS)} simulated deals each: before the flop there are too many ways the cards can come to count them all.`));
+        decision(fit !== null ? fit : vs[vs.length - 1]);
+        tell(sayIt.concat(lines).join(" | "));
+      }, 30);
     }
     body.replaceChildren(...parts);
     const pnl = $("panel-math");
