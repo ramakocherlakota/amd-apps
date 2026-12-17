@@ -83,7 +83,7 @@ Resources:
     DependsOn: Logs
     Properties:
       FunctionName: amd-apps-poker-server
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures: [arm64]
       Handler: server/poker/handler.handler
       MemorySize: 1024          # the computer players' sums are quicker with more CPU
