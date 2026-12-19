@@ -1152,15 +1152,31 @@
         for (let n = 1; n <= opps; n++) vs.push(AI.equity(info.hole, [], Array(n).fill(-99), SIMS));
         const fit = info.ranges.some((r) => r > -99) ? AI.equity(info.hole, [], info.ranges, SIMS) : null;
         const lines = [];
-        lines.push(`Better than ${pc(rep.start.better)} of starting hands is a ranking, not a chance of winning: the five shared cards can help either hand. Against one random hand, ${your} cards win about ${pc(vs[0])}.`);
+        const beat = you ? "you beat" : nm + " beats";
+        // 1. A ranking of two cards isn't a chance of winning.
+        lines.push(`Better than ${pc(rep.start.better)} of starting hands is a ranking of the two cards before any shared cards come, not a chance of winning. ` +
+          `Many hands ranked higher only rank higher for what they might become, like straights and flushes; when the shared cards don't help them, a high card can still win. ` +
+          `Against one random hand, ${your} cards win about ${pc(vs[0])}.`);
+        // 2. Beating several players: why the chance drops, and why multiplying is only rough.
         if (opps > 1) {
           lines.push(`But to win the pot ${you ? "you have" : nm + " has"} to beat every player still in, and each one is another chance that someone holds better: ` +
-            vs.map((x, k) => `against ${k + 1}, about ${pc(x)}`).join("; ") + `. An even share among ${opps + 1} players is ${pc(1 / (opps + 1))}.`);
+            vs.map((x, k) => `against ${k + 1}, about ${pc(x)}`).join("; ") + `.`);
+          const one = vs[0], all = vs[opps - 1], product = Math.pow(one, opps);
+          const sum = Array(opps).fill(pc(one)).join(" × ");
+          const off = all - product;
+          lines.push(`Multiplying the one-player chance, ${sum}, gives about ${pc(product)}` +
+            (off >= 0.02
+              ? `, ${product < all * 0.75 ? "well below" : "a bit below"} the ${pc(all)} from playing it out. That's because the contests aren't independent: everyone shares the same five cards, so when they help ${you ? "you" : nm}, ${beat} everyone at once more often than multiplying assumes.`
+              : off <= -0.02 ? `, a bit high next to the ${pc(all)} from playing it out, because everyone shares the same five cards, so the contests aren't independent.`
+              : `, close to the ${pc(all)} from playing it out.`) +
+            ` Multiplying is a rough guide.`);
+          lines.push(`An even share among ${opps + 1} players is ${pc(1 / (opps + 1))}: ${pc(all)} is ${all >= 1 / (opps + 1) + 0.02 ? "better than" : all <= 1 / (opps + 1) - 0.02 ? "below" : "about"} average.`);
         }
         if (fit !== null) lines.push(`Players who bet or call usually hold better than random cards. Against hands that fit how ${opps === 1 ? "this player has" : "these players have"} played: about ${pc(fit)}.`);
         prog.remove();
         for (const l of lines) s2.appendChild(el("p", "", l));
-        s2.appendChild(el("p", "math-note", `Estimates from ${fmt(SIMS)} simulated deals each: before the flop there are too many ways the cards can come to count them all.`));
+        s2.appendChild(el("p", "math-note", `Where these numbers come from: for each one, the game deals ${fmt(SIMS)} random hands to the other players and ${fmt(SIMS)} random sets of shared cards, plays each one out, and counts how often ${beat === "you beat" ? "you win" : nm + " wins"} (a tie counts as a share). ` +
+          `Before the flop there are too many ways the cards can come to count them all, so these are estimates, good to within a point or two.`));
         decision(fit !== null ? fit : vs[vs.length - 1]);
         tell(sayIt.concat(lines).join(" | "));
       }, 30);
