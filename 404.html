@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Big Games has moved</title>
+  <meta name="theme-color" content="#000000">
+  <!-- Goes to the same place at the new address, keeping an invitation's table code. -->
+  <script>
+    (function () {
+      var OLD = /^\/amd-apps(?=\/|$)/;
+      if (!OLD.test(location.pathname)) return;
+      var to = location.pathname.replace(OLD, "/big-games") + location.search + location.hash;
+      function go() { location.replace(to); }
+      // Remove the old games' offline copies first, so they can't show up here again.
+      if (!navigator.serviceWorker) { go(); return; }
+      setTimeout(go, 1500);
+      navigator.serviceWorker.getRegistrations().then(function (all) {
+        return Promise.all(all.filter(function (r) { return OLD.test(new URL(r.scope).pathname); })
+          .map(function (r) { return r.unregister(); }));
+      }).then(go, go);
+    })();
+  </script>
+  <style>
+    body { margin: 0; padding: 32px 20px; background: #000; color: #ffe600; text-align: center;
+      font: 700 clamp(30px, 6vw, 52px)/1.35 "Atkinson Hyperlegible", -apple-system, Arial, sans-serif; }
+    a { display: block; max-width: 700px; margin: 32px auto; padding: 24px; background: #ffe600; color: #000; border-radius: 20px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <p>Big Games has moved.</p>
+  <a href="/big-games/">Go to Big Games</a>
+</body>
+</html>
